@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>가계부</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="가계부">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="format-detection" content="telephone=no">
+<style>
+:root{
+  color-scheme: light dark;
+  --bg:#f2f2f7; --card:#ffffff; --text:#1c1c1e; --sub:#6c6c70; --line:#e5e5ea;
+  --accent:#0a7d5a; --on-accent:#ffffff; --inc:#0a6fd6; --exp:#d92d33;
+  --fill:#e9e9ee; --bar-bg:rgba(249,249,251,.88); --shadow:0 1px 2px rgba(0,0,0,.05);
+  --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
+  --sal:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-right,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#000000; --card:#1c1c1e; --text:#f2f2f7; --sub:#9a9aa1; --line:#2e2e32;
+    --accent:#34c78f; --on-accent:#00160d; --inc:#5eb0ff; --exp:#ff6b70;
+    --fill:#2a2a2e; --bar-bg:rgba(24,24,26,.88); --shadow:none;
+  }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+  font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+  -webkit-text-size-adjust:100%;overscroll-behavior-y:none}
+body{display:flex;justify-content:center}
+#app{width:100%;max-width:560px;height:100vh;height:100dvh;display:flex;flex-direction:column;position:relative}
+#view{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:calc(var(--sat) + 8px) calc(var(--sar) + 16px) 24px calc(var(--sal) + 16px)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
+.num{font-variant-numeric:tabular-nums}
+
+/* 헤더 */
+.head{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin:4px 0 8px}
+.head h1{font-size:28px;margin:0;font-weight:700;letter-spacing:-.02em}
+.pill{font-size:12px;color:var(--sub);background:var(--fill);border-radius:999px;padding:4px 10px;min-height:28px;display:inline-flex;align-items:center;gap:6px}
+.pill[hidden]{display:none}
+.pill.err{color:var(--exp)} .pill.ok{color:var(--accent)}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
+
+/* 카드 / 폼 */
+.card{background:var(--card);border-radius:14px;padding:14px 16px;margin:0 0 12px;box-shadow:var(--shadow)}
+.card h2{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--sub)}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--fill);border-radius:10px;padding:2px;margin-bottom:12px}
+.seg button{min-height:40px;border-radius:8px;font-weight:600;color:var(--sub)}
+.seg button[aria-pressed="true"]{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.seg button[aria-pressed="true"].exp{color:var(--exp)} .seg button[aria-pressed="true"].inc{color:var(--inc)}
+label.f{display:block;font-size:13px;color:var(--sub);margin:12px 0 6px}
+input[type=text],input[type=password],input[type=date],input[type=search],input[type=number],select,textarea{
+  width:100%;min-height:46px;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;
+  background:var(--card);outline:none;-webkit-appearance:none;appearance:none}
+input[type=date]{display:block;text-align:left}
+input:focus,select:focus{border-color:var(--accent)}
+.amount{font-size:28px!important;font-weight:700;min-height:56px!important;text-align:right;letter-spacing:-.01em}
+.amtwrap{position:relative}
+.amtwrap::before{content:"₩";position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:22px;color:var(--sub);pointer-events:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:40px;padding:0 14px;border-radius:999px;background:var(--fill);font-size:15px;display:inline-flex;align-items:center;gap:6px}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);font-weight:600}
+.btn{min-height:50px;width:100%;border-radius:12px;background:var(--accent);color:var(--on-accent);font-weight:700;font-size:17px;margin-top:16px}
+.btn.sec{background:var(--fill);color:var(--text);font-weight:600;font-size:16px}
+.btn.danger{background:transparent;color:var(--exp);font-weight:600;font-size:16px;margin-top:6px}
+.btn.sm{min-height:44px;font-size:15px;margin-top:10px}
+.btn:active{opacity:.7} .btn[disabled]{opacity:.5}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+/* 월 이동 */
+.month{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px}
+.month button.nav{width:44px;height:44px;border-radius:50%;font-size:22px;color:var(--accent)}
+.month b{font-size:18px}
+.sumrow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.sumrow>div{background:var(--card);border-radius:12px;padding:10px 12px;box-shadow:var(--shadow);min-width:0}
+.sumrow small{display:block;color:var(--sub);font-size:12px}
+.sumrow strong{display:block;font-size:14px;line-height:1.25;overflow-wrap:anywhere}
+.inc{color:var(--inc)} .exp{color:var(--exp)}
+
+/* 내역 */
+.day{margin:0 0 12px}
+.dayh{display:flex;justify-content:space-between;align-items:baseline;padding:0 4px 6px;font-size:13px;color:var(--sub)}
+.list{background:var(--card);border-radius:14px;overflow:hidden;box-shadow:var(--shadow)}
+.item{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 14px;text-align:left;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.item:active{background:var(--fill)}
+.swatch{width:10px;height:10px;border-radius:50%;flex:none}
+.item .mid{flex:1;min-width:0}
+.item .t{font-weight:600;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .m{display:block;font-size:13px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .a{font-weight:600;white-space:nowrap}
+.empty{text-align:center;color:var(--sub);padding:40px 12px}
+
+/* 요약 */
+.donutwrap{display:flex;justify-content:center;margin:4px 0 12px;position:relative}
+.donutwrap svg{width:220px;height:220px;transform:rotate(-90deg)}
+.donutc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.donutc small{color:var(--sub);font-size:12px} .donutc b{font-size:20px}
+.legend{display:flex;align-items:center;gap:10px;min-height:40px;border-top:1px solid var(--line)}
+.legend:first-of-type{border-top:0}
+.legend .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.legend .p{color:var(--sub);font-size:14px;width:48px;text-align:right}
+.legend .v{width:104px;text-align:right;font-weight:600}
+.bars svg{width:100%;height:auto;display:block}
+.bars text{fill:var(--sub);font-size:10px}
+.bars text.cur{fill:var(--text);font-weight:700}
+.bars .g{cursor:pointer}
+.key{display:flex;gap:14px;font-size:12px;color:var(--sub);margin-top:6px}
+.key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+
+/* 설정 */
+.hint{font-size:13px;color:var(--sub);margin:8px 0 0}
+.status{font-size:14px;margin:10px 0 0;word-break:keep-all}
+.status.err{color:var(--exp)} .status.ok{color:var(--accent)}
+.catrow{display:flex;align-items:center;justify-content:space-between;min-height:46px;border-top:1px solid var(--line)}
+.catrow:first-of-type{border-top:0}
+.catrow button{min-width:44px;min-height:44px;color:var(--exp);font-size:14px}
+
+/* 탭바 */
+#tabs{display:grid;grid-template-columns:repeat(4,1fr);background:var(--bar-bg);border-top:1px solid var(--line);
+  -webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);
+  padding:0 var(--sar) var(--sab) var(--sal)}
+#tabs button{min-height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--sub)}
+#tabs button[aria-current="page"]{color:var(--accent);font-weight:600}
+#tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* 시트 / 토스트 */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sheet{background:var(--bg);width:100%;max-width:560px;max-height:92vh;max-height:92dvh;overflow-y:auto;border-radius:18px 18px 0 0;
+  padding:12px calc(var(--sar) + 16px) calc(var(--sab) + 16px) calc(var(--sal) + 16px)}
+.sheet .top{display:flex;justify-content:space-between;align-items:center;min-height:44px}
+.sheet .top b{font-size:17px} .sheet .top button{min-height:44px;min-width:44px;color:var(--accent);font-size:16px}
+#toast{position:fixed;left:50%;bottom:calc(var(--sab) + 72px);transform:translateX(-50%);background:rgba(40,40,44,.94);color:#fff;
+  padding:10px 16px;border-radius:999px;font-size:14px;z-index:30;max-width:90vw;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div id="app">
+  <main id="view"></main>
+  <nav id="tabs" aria-label="메뉴"></nav>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+'use strict';
+/* ===================== 유틸 ===================== */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const ymNow = () => todayStr().slice(0, 7);
+const shiftYm = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
+const ymLabel = (ym) => `${ym.slice(0, 4)}년 ${Number(ym.slice(5))}월`;
+const DOW = '일월화수목금토';
+const dayLabel = (s) => { const [y, m, d] = s.split('-').map(Number); return `${m}월 ${d}일 (${DOW[new Date(y, m - 1, d).getDay()]})`; };
+const won = (n) => '₩' + Math.round(n).toLocaleString('ko-KR');
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/* ===================== 데이터 ===================== */
+const LS_DATA = 'ledger.data', LS_GH = 'ledger.gh';
+const DEFAULT_EXP = ['식비', '카페·간식', '교통', '쇼핑', '주거·통신', '의료', '여가', '기타'];
+const DEFAULT_INC = ['급여', '용돈', '기타수입'];
+
+function defaultCats() { // 기기마다 같은 id를 써서 동기화 때 중복되지 않게 함
+  return [...DEFAULT_EXP.map((n, i) => ({ id: 'def-e' + i, name: n, type: 'expense', updated: 1, deleted: false })),
+          ...DEFAULT_INC.map((n, i) => ({ id: 'def-i' + i, name: n, type: 'income', updated: 1, deleted: false }))];
+}
+function normItem(x) {
+  if (!x || typeof x.id !== 'string' || !x.id) return null;
+  const amount = Number(x.amount);
+  if (!['income', 'expense'].includes(x.type) || !Number.isFinite(amount) || amount < 0 || !DATE_RE.test(x.date || '')) return null;
+  return { id: x.id, type: x.type, amount: Math.round(amount), cat: String(x.cat ?? ''), date: x.date,
+           memo: String(x.memo ?? ''), updated: Number(x.updated) || 0, deleted: !!x.deleted };
+}
+function normCat(x) {
+  if (!x || typeof x.id !== 'string' || !x.id || typeof x.name !== 'string' || !['income', 'expense'].includes(x.type)) return null;
+  return { id: x.id, name: x.name, type: x.type, updated: Number(x.updated) || 0, deleted: !!x.deleted };
+}
+function normData(d) {
+  const items = (d && Array.isArray(d.items) ? d.items : []).map(normItem).filter(Boolean);
+  const cats = (d && Array.isArray(d.cats) ? d.cats : []).map(normCat).filter(Boolean);
+  return { v: 1, items, cats };
+}
+function mergeList(a, b) { // id별로 updated가 더 최신인 쪽을 남김
+  const m = new Map();
+  for (const x of a) m.set(x.id, x);
+  for (const y of b) { const x = m.get(y.id); if (!x || y.updated > x.updated) m.set(y.id, y); }
+  return [...m.values()].sort((p, q) => (p.id < q.id ? -1 : p.id > q.id ? 1 : 0));
+}
+function mergeData(a, b) { return { v: 1, items: mergeList(a.items, b.items), cats: mergeList(a.cats, b.cats) }; }
+const canon = (d) => JSON.stringify({ v: 1, items: mergeList(d.items, []), cats: mergeList(d.cats, []) });
+
+let data = (() => {
+  try { const d = JSON.parse(localStorage.getItem(LS_DATA)); if (d && d.v === 1) return normData(d); } catch (e) {}
+  return { v: 1, items: [], cats: defaultCats() };
+})();
+let rev = 0;
+function persist() { try { localStorage.setItem(LS_DATA, JSON.stringify(data)); } catch (e) { toast('저장 공간이 부족합니다'); } }
+function changed() { rev++; persist(); scheduleSync(1500); }
+
+const liveItems = () => data.items.filter((i) => !i.deleted);
+const liveCats = (type) => data.cats.filter((c) => !c.deleted && (!type || c.type === type));
+const catById = (id) => data.cats.find((c) => c.id === id);
+const catName = (id) => (catById(id) ? catById(id).name : '기타');
+const PALETTE = ['#e5484d', '#f59e0b', '#3b82f6', '#8b5cf6', '#10b981', '#ec4899', '#14b8a6', '#64748b', '#f97316', '#84cc16', '#06b6d4', '#a855f7'];
+const catColor = (id) => { const i = data.cats.findIndex((c) => c.id === id); return PALETTE[(i < 0 ? 7 : i) % PALETTE.length]; };
+
+/* ===================== GitHub 설정 / 동기화 ===================== */
+function getGh() { try { return JSON.parse(localStorage.getItem(LS_GH)) || {}; } catch (e) { return {}; } }
+function setGh(o) { localStorage.setItem(LS_GH, JSON.stringify(o)); }
+const connected = () => { const g = getGh(); return !!(g.repo && g.token); };
+
+class AppErr extends Error {}
+const sync = { state: 'idle', msg: '', last: 0, running: false, again: false, timer: null, lastTry: 0 };
+
+async function gh(path, { method = 'GET', body, accept = 'application/vnd.github+json' } = {}) {
+  const g = getGh();
+  try {
+    return await fetch('https://api.github.com' + path, {
+      method, cache: 'no-store',
+      headers: { Accept: accept, Authorization: 'Bearer ' + g.token, 'X-GitHub-Api-Version': '2022-11-28',
+                 ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined
+    });
+  } catch (e) { throw new AppErr('네트워크에 연결할 수 없습니다. 인터넷 연결을 확인하세요.'); }
+}
+function failFor(res, writing) {
+  if (res.status === 401) return new AppErr('토큰이 올바르지 않거나 만료되었습니다. 설정에서 토큰을 다시 입력하세요.');
+  if (res.status === 403) {
+    if (res.headers.get('x-ratelimit-remaining') === '0') return new AppErr('GitHub 요청 한도를 넘었습니다. 잠시 후 다시 시도하세요.');
+    return new AppErr('토큰 권한이 부족합니다. 이 저장소의 Contents 권한을 ' + (writing ? '읽기/쓰기' : '읽기') + '로 허용하세요.');
+  }
+  if (res.status === 404) return new AppErr('저장소를 찾을 수 없습니다. 아이디/저장소명과 토큰의 저장소 접근 권한을 확인하세요.');
+  return new AppErr(`GitHub 오류가 발생했습니다 (${res.status}).`);
+}
+const b64dec = (s) => { const bin = atob(s.replace(/\s/g, '')); const u = Uint8Array.from(bin, (c) => c.charCodeAt(0)); return new TextDecoder().decode(u); };
+const b64enc = (s) => { const u = new TextEncoder().encode(s); let bin = ''; for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(bin); };
+
+async function readRemote() {
+  const repo = getGh().repo, p = `/repos/${repo}/contents/data.json`;
+  const res = await gh(p);
+  if (res.status === 404) {
+    const r2 = await gh(`/repos/${repo}`); // 파일이 없는 건지 저장소가 없는 건지 구분
+    if (r2.status === 404) throw failFor(r2);
+    if (!r2.ok) throw failFor(r2);
+    return { data: null, sha: null };
+  }
+  if (!res.ok) throw failFor(res);
+  const j = await res.json();
+  let text = j.content ? b64dec(j.content) : '';
+  if (!text && j.size > 0) { const raw = await gh(p, { accept: 'application/vnd.github.raw+json' }); if (!raw.ok) throw failFor(raw); text = await raw.text(); }
+  let parsed = null;
+  if (text.trim()) { try { parsed = JSON.parse(text); } catch (e) { parsed = null; } if (!parsed || parsed.v !== 1) throw new AppErr('원격 data.json 형식이 올바르지 않아 동기화를 멈췄습니다.'); }
+  return { data: parsed ? normData(parsed) : { v: 1, items: [], cats: [] }, sha: j.sha };
+}
+
+async function syncCore() {
+  for (let attempt = 0; attempt < 4; attempt++) { // 최초 1번 + 충돌 재시도 최대 3번
+    const remote = await readRemote();
+    const merged = mergeData(data, remote.data || { items: [], cats: [] });
+    if (canon(merged) !== canon(data)) { data = merged; persist(); refreshAfterSync(); }
+    if (remote.data && canon(merged) === canon(remote.data)) return;
+    const body = { message: 'update data.json', content: b64enc(JSON.stringify(merged) + '\n') };
+    if (remote.sha) body.sha = remote.sha;
+    const res = await gh(`/repos/${getGh().repo}/contents/data.json`, { method: 'PUT', body });
+    if (res.ok) return;
+    if (res.status === 409 || res.status === 422) continue;
+    throw failFor(res, true);
+  }
+  throw new AppErr('다른 기기와 동시에 저장되어 충돌했습니다. 잠시 후 다시 시도하세요.');
+}
+
+async function syncNow({ manual = false } = {}) {
+  if (!connected()) { if (manual) toast('먼저 설정에서 GitHub를 연결하세요'); return; }
+  if (sync.running) { sync.again = true; return; }
+  sync.running = true; sync.lastTry = Date.now();
+  setSync('syncing', '동기화 중…');
+  const startRev = rev;
+  try {
+    if (!navigator.onLine) throw new AppErr('네트워크에 연결할 수 없습니다. 인터넷 연결을 확인하세요.');
+    await syncCore();
+    sync.last = Date.now();
+    setSync('ok', '동기화됨');
+    if (manual) toast('동기화했습니다');
+  } catch (e) {
+    const msg = e instanceof AppErr ? e.message : '동기화 중 알 수 없는 오류가 발생했습니다.';
+    setSync('error', msg);
+    if (manual) toast(msg);
+  } finally {
+    sync.running = false;
+    if (sync.again || rev !== startRev) { sync.again = false; scheduleSync(1500); }
+  }
+}
+function scheduleSync(ms) { if (!connected()) return; clearTimeout(sync.timer); sync.timer = setTimeout(() => syncNow(), ms); }
+
+function setSync(state, msg) { sync.state = state; sync.msg = msg; updateSyncUI(); }
+function updateSyncUI() {
+  const on = connected();
+  document.querySelectorAll('.pill').forEach((p) => {
+    p.hidden = !on;
+    p.className = 'pill' + (sync.state === 'error' ? ' err' : sync.state === 'ok' ? ' ok' : '');
+    p.innerHTML = '<span class="dot"></span>' + (sync.state === 'error' ? '동기화 오류' : sync.state === 'syncing' ? '동기화 중' : sync.state === 'ok' ? '동기화됨' : '연결됨');
+  });
+  const s = $('#syncStatus');
+  if (s) {
+    s.className = 'status' + (sync.state === 'error' ? ' err' : sync.state === 'ok' ? ' ok' : '');
+    const t = sync.last ? ` (${new Date(sync.last).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })})` : '';
+    s.textContent = !on ? '연결되지 않음 — 이 기기에만 저장됩니다.' : sync.state === 'ok' ? '동기화됨' + t : sync.msg || '연결됨';
+  }
+}
+
+/* ===================== UI 기본 ===================== */
+const state = { tab: 'input', ym: ymNow(), sumType: 'expense' };
+let toastTimer;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2200); }
+
+const ICONS = {
+  input: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
+  list: '<svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".8"/><circle cx="4" cy="12" r=".8"/><circle cx="4" cy="18" r=".8"/></svg>',
+  sum: '<svg viewBox="0 0 24 24"><path d="M12 3v9h9"/><path d="M20.5 15A9 9 0 1 1 9 3.5"/></svg>',
+  set: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>'
+};
+const TABS = [['input', '입력', 'input'], ['list', '내역', 'list'], ['sum', '요약', 'sum'], ['set', '설정', 'set']];
+function drawTabs() {
+  $('#tabs').innerHTML = TABS.map(([k, label, ic]) => `<button data-tab="${k}" ${state.tab === k ? 'aria-current="page"' : ''}>${ICONS[ic]}<span>${label}</span></button>`).join('');
+}
+const head = (title) => `<div class="head"><h1>${title}</h1><span class="pill" hidden></span></div>`;
+const monthNav = () => `<div class="month"><button class="nav" data-act="prev" aria-label="이전 달">‹</button><b>${ymLabel(state.ym)}</b><button class="nav" data-act="next" aria-label="다음 달">›</button></div>`;
+
+function render() {
+  drawTabs();
+  const v = $('#view');
+  if (state.tab === 'input') { v.innerHTML = head('입력') + '<div id="formHost"></div>'; mountForm($('#formHost'), null, { onSave: () => {} }); }
+  else if (state.tab === 'list') v.innerHTML = head('내역') + viewList();
+  else if (state.tab === 'sum') v.innerHTML = head('요약') + viewSummary();
+  else v.innerHTML = head('설정') + viewSettings();
+  updateSyncUI();
+}
+function refreshAfterSync() { // 입력 중인 화면은 건드리지 않음
+  const a = document.activeElement;
+  if ($('.scrim') || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+  if (state.tab === 'input') return;
+  const y = $('#view').scrollTop; render(); $('#view').scrollTop = y;
+}
+
+/* ===================== 입력 폼 (입력 탭 + 수정 시트 공용) ===================== */
+function mountForm(el, item, { onSave, onDelete }) {
+  const f = { type: item ? item.type : 'expense', amount: item ? item.amount : '', cat: item ? item.cat : null,
+              date: item ? item.date : todayStr(), memo: item ? item.memo : '' };
+  const fmtAmt = (a) => (a === '' || a == null ? '' : Number(a).toLocaleString('ko-KR'));
+  function draw() {
+    let cats = liveCats(f.type);
+    if (item && item.type === f.type && catById(item.cat) && catById(item.cat).deleted) cats = [...cats, catById(item.cat)];
+    if (!cats.some((c) => c.id === f.cat)) f.cat = cats[0] ? cats[0].id : null;
+    el.innerHTML = `
+      <div class="card">
+        <div class="seg" role="group" aria-label="구분">
+          <button class="exp" data-type="expense" aria-pressed="${f.type === 'expense'}">지출</button>
+          <button class="inc" data-type="income" aria-pressed="${f.type === 'income'}">수입</button>
+        </div>
+        <label class="f" for="fAmt" style="margin-top:0">금액</label>
+        <div class="amtwrap"><input id="fAmt" class="amount num" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" placeholder="0" value="${fmtAmt(f.amount)}" style="padding-left:40px"></div>
+        <label class="f">카테고리</label>
+        <div class="chips">${cats.length ? cats.map((c) => `<button class="chip" data-cat="${esc(c.id)}" aria-pressed="${c.id === f.cat}">${esc(c.name)}</button>`).join('') : '<span class="hint">설정에서 카테고리를 추가하세요.</span>'}</div>
+        <label class="f" for="fDate">날짜</label>
+        <input id="fDate" type="date" value="${esc(f.date)}">
+        <label class="f" for="fMemo">메모</label>
+        <input id="fMemo" type="text" maxlength="100" enterkeyhint="done" autocomplete="off" placeholder="선택 사항" value="${esc(f.memo)}">
+      </div>
+      <button class="btn" data-save>${item ? '수정 저장' : '저장'}</button>
+      ${item ? '<button class="btn danger" data-del>삭제</button>' : ''}`;
+  }
+  draw();
+  el.onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.type) { f.type = b.dataset.type; draw(); }
+    else if (b.dataset.cat) { f.cat = b.dataset.cat; el.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', c.dataset.cat === f.cat)); }
+    else if ('save' in b.dataset) save();
+    else if ('del' in b.dataset) { if (confirm('이 내역을 삭제할까요?')) onDelete(); }
+  };
+  el.oninput = (e) => {
+    const t = e.target;
+    if (t.id === 'fAmt') { // 천 단위 콤마 자동 (커서 위치 유지)
+      const before = t.value.slice(0, t.selectionStart).replace(/\D/g, '').length;
+      const digits = t.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 12);
+      f.amount = digits === '' ? '' : Number(digits);
+      t.value = fmtAmt(f.amount);
+      let pos = 0, seen = 0; while (pos < t.value.length && seen < before) { if (/\d/.test(t.value[pos])) seen++; pos++; }
+      t.setSelectionRange(pos, pos);
+    } else if (t.id === 'fDate') f.date = t.value;
+    else if (t.id === 'fMemo') f.memo = t.value;
+  };
+  el.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.target.blur(); } };
+  function save() {
+    const amount = Number(f.amount);
+    if (!(amount > 0)) return toast('금액을 입력하세요');
+    if (!f.cat) return toast('카테고리를 선택하세요');
+    if (!DATE_RE.test(f.date)) return toast('날짜를 선택하세요');
+    const now = Date.now();
+    if (item) Object.assign(item, { type: f.type, amount, cat: f.cat, date: f.date, memo: f.memo.trim(), updated: now, deleted: false });
+    else data.items.push({ id: uid(), type: f.type, amount, cat: f.cat, date: f.date, memo: f.memo.trim(), updated: now, deleted: false });
+    changed();
+    if (!item) { f.amount = ''; f.memo = ''; draw(); toast('저장했습니다'); }
+    onSave();
+  }
+  return { focusAmount: () => $('#fAmt', el)?.focus() };
+}
+
+/* 수정 시트 */
+function openEdit(id) {
+  const item = data.items.find((i) => i.id === id); if (!item) return;
+  const scrim = document.createElement('div');
+  scrim.className = 'scrim';
+  scrim.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-label="내역 수정"><div class="top"><b>내역 수정</b><button data-close>닫기</button></div><div id="sheetForm"></div></div>';
+  document.body.appendChild(scrim);
+  const close = () => { scrim.remove(); const y = $('#view').scrollTop; render(); $('#view').scrollTop = y; };
+  scrim.addEventListener('click', (e) => { if (e.target === scrim || e.target.closest('[data-close]')) close(); });
+  mountForm($('#sheetForm', scrim), item, {
+    onSave: close,
+    onDelete: () => { item.deleted = true; item.updated = Date.now(); changed(); close(); toast('삭제했습니다'); }
+  });
+}
+
+/* ===================== 내역 ===================== */
+const monthItems = (ym) => liveItems().filter((i) => i.date.startsWith(ym));
+function totals(items) { let inc = 0, exp = 0; for (const i of items) (i.type === 'income' ? (inc += i.amount) : (exp += i.amount)); return { inc, exp }; }
+function sumRow(t) {
+  return `<div class="sumrow"><div><small>수입</small><strong class="inc num">${won(t.inc)}</strong></div><div><small>지출</small><strong class="exp num">${won(t.exp)}</strong></div><div><small>잔액</small><strong class="num">${t.inc - t.exp < 0 ? '−' : ''}${won(Math.abs(t.inc - t.exp))}</strong></div></div>`;
+}
+function viewList() {
+  const items = monthItems(state.ym).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.updated - a.updated));
+  let html = monthNav() + sumRow(totals(items));
+  if (!items.length) return html + '<div class="empty">이 달에는 내역이 없습니다.</div>';
+  const groups = new Map();
+  for (const i of items) { if (!groups.has(i.date)) groups.set(i.date, []); groups.get(i.date).push(i); }
+  for (const [date, arr] of groups) {
+    const t = totals(arr);
+    html += `<section class="day"><div class="dayh"><span>${dayLabel(date)}</span><span class="num">${t.inc ? `<span class="inc">+${won(t.inc)}</span> ` : ''}${t.exp ? `<span class="exp">−${won(t.exp)}</span>` : ''}</span></div><div class="list">` +
+      arr.map((i) => `<button class="item" data-edit="${esc(i.id)}"><span class="swatch" style="background:${catColor(i.cat)}"></span><span class="mid"><span class="t">${esc(catName(i.cat))}</span>${i.memo ? `<span class="m">${esc(i.memo)}</span>` : ''}</span><span class="a num ${i.type === 'income' ? 'inc' : 'exp'}">${i.type === 'income' ? '+' : '−'}${won(i.amount)}</span></button>`).join('') +
+      '</div></section>';
+  }
+  return html;
+}
+
+/* ===================== 요약 ===================== */
+function donut(entries, total) {
+  let off = 0;
+  const segs = entries.map((e) => { const len = (e.sum / total) * 100; const s = `<circle cx="21" cy="21" r="15.9155" fill="none" stroke="${e.color}" stroke-width="6" pathLength="100" stroke-dasharray="${len} ${100 - len}" stroke-dashoffset="${-off}"/>`; off += len; return s; }).join('');
+  return `<svg viewBox="0 0 42 42" role="img" aria-label="카테고리별 도넛 그래프"><circle cx="21" cy="21" r="15.9155" fill="none" stroke="var(--fill)" stroke-width="6"/>${segs}</svg>`;
+}
+function barChart() {
+  const months = [-5, -4, -3, -2, -1, 0].map((n) => shiftYm(state.ym, n));
+  const vals = months.map((m) => totals(monthItems(m)));
+  const max = Math.max(1, ...vals.flatMap((v) => [v.inc, v.exp]));
+  const W = 320, H = 150, base = 118, top = 16, gw = W / 6, bw = 14;
+  let g = '';
+  months.forEach((m, i) => {
+    const cx = gw * i + gw / 2, hi = (vals[i].inc / max) * (base - top), he = (vals[i].exp / max) * (base - top);
+    g += `<g class="g" data-ym="${m}"><rect x="${gw * i}" y="0" width="${gw}" height="${H}" fill="transparent"/>` +
+      `<rect x="${cx - bw - 1}" y="${base - hi}" width="${bw}" height="${Math.max(hi, vals[i].inc ? 1.5 : 0)}" rx="3" fill="var(--inc)"/>` +
+      `<rect x="${cx + 1}" y="${base - he}" width="${bw}" height="${Math.max(he, vals[i].exp ? 1.5 : 0)}" rx="3" fill="var(--exp)"/>` +
+      `<text x="${cx}" y="${base + 16}" text-anchor="middle" class="${m === state.ym ? 'cur' : ''}">${Number(m.slice(5))}월</text></g>`;
+  });
+  const man = (n) => (n >= 10000 ? Math.round(n / 10000).toLocaleString('ko-KR') + '만' : n.toLocaleString('ko-KR'));
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="최근 6개월 수입과 지출"><line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="var(--line)"/><text x="0" y="10">최대 ${man(max)}원</text>${g}</svg>
+    <div class="key"><span><i style="background:var(--inc)"></i>수입</span><span><i style="background:var(--exp)"></i>지출</span></div>`;
+}
+function viewSummary() {
+  const items = monthItems(state.ym), t = totals(items);
+  const type = state.sumType, byCat = new Map();
+  for (const i of items) if (i.type === type) byCat.set(i.cat, (byCat.get(i.cat) || 0) + i.amount);
+  const total = [...byCat.values()].reduce((a, b) => a + b, 0);
+  const entries = [...byCat].map(([id, sum]) => ({ id, sum, name: catName(id), color: catColor(id) })).sort((a, b) => b.sum - a.sum);
+  const cls = type === 'income' ? 'inc' : 'exp';
+  return monthNav() + sumRow(t) + `
+    <div class="card"><h2>카테고리별</h2>
+      <div class="seg" role="group"><button class="exp" data-sumtype="expense" aria-pressed="${type === 'expense'}">지출</button><button class="inc" data-sumtype="income" aria-pressed="${type === 'income'}">수입</button></div>
+      ${total ? `<div class="donutwrap">${donut(entries, total)}<div class="donutc"><small>${type === 'income' ? '총 수입' : '총 지출'}</small><b class="num ${cls}">${won(total)}</b></div></div>` +
+        entries.map((e) => `<div class="legend"><span class="swatch" style="background:${e.color}"></span><span class="n">${esc(e.name)}</span><span class="p num">${(e.sum / total * 100).toFixed(1)}%</span><span class="v num">${won(e.sum)}</span></div>`).join('')
+        : '<div class="empty" style="padding:24px 0">이 달의 ' + (type === 'income' ? '수입' : '지출') + ' 내역이 없습니다.</div>'}
+    </div>
+    <div class="card bars"><h2>최근 6개월 (막대를 누르면 그 달로 이동)</h2>${barChart()}</div>`;
+}
+
+/* ===================== 설정 ===================== */
+function viewSettings() {
+  const g = getGh();
+  const catList = (type) => liveCats(type).map((c) => `<div class="catrow"><span>${esc(c.name)}</span><button data-delcat="${esc(c.id)}" aria-label="${esc(c.name)} 삭제">삭제</button></div>`).join('') || '<div class="hint">없음</div>';
+  return `
+    <div class="card"><h2>GitHub 연결</h2>
+      <label class="f" for="gRepo" style="margin-top:0">저장소 (아이디/저장소명)</label>
+      <input id="gRepo" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="아이디/저장소명" value="${esc(g.repo || '')}">
+      <label class="f" for="gTok">fine-grained 토큰</label>
+      <input id="gTok" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="${g.token ? '저장됨 (바꾸려면 새로 입력)' : 'github_pat_…'}">
+      <p class="hint">비공개 데이터 저장소 한 곳에만 Contents 읽기/쓰기 권한을 준 토큰을 쓰세요. 토큰은 이 기기의 localStorage에만 저장됩니다.</p>
+      <button class="btn sm" data-act="gh-save">저장하고 동기화</button>
+      ${connected() ? '<button class="btn sm sec" data-act="sync">지금 동기화</button><button class="btn danger" data-act="gh-off">연결 해제</button>' : ''}
+      <p id="syncStatus" class="status" role="status"></p>
+    </div>
+    <div class="card"><h2>지출 카테고리</h2>${catList('expense')}</div>
+    <div class="card"><h2>수입 카테고리</h2>${catList('income')}</div>
+    <div class="card"><h2>카테고리 추가</h2>
+      <div class="seg" role="group"><button class="exp" data-newtype="expense" aria-pressed="${newCatType === 'expense'}">지출</button><button class="inc" data-newtype="income" aria-pressed="${newCatType === 'income'}">수입</button></div>
+      <input id="cName" type="text" maxlength="20" autocomplete="off" enterkeyhint="done" placeholder="카테고리 이름">
+      <button class="btn sm" data-act="cat-add">추가</button>
+    </div>
+    <div class="card"><h2>데이터</h2>
+      <button class="btn sm sec" data-act="export" style="margin-top:0">JSON 내보내기</button>
+      <button class="btn sm sec" data-act="import">JSON 가져오기 (현재 데이터와 병합)</button>
+      <input id="fileIn" type="file" accept="application/json,.json" hidden>
+      <p class="hint">삭제한 항목은 동기화를 위해 삭제 표시로 보관됩니다. 내역 ${liveItems().length}건.</p>
+    </div>`;
+}
+let newCatType = 'expense';
+
+function addCat() {
+  const name = ($('#cName').value || '').trim();
+  if (!name) return toast('이름을 입력하세요');
+  if (liveCats(newCatType).some((c) => c.name === name)) return toast('이미 있는 카테고리입니다');
+  data.cats.push({ id: uid(), name, type: newCatType, updated: Date.now(), deleted: false });
+  changed(); render(); toast('추가했습니다');
+}
+function delCat(id) {
+  const c = catById(id); if (!c) return;
+  const n = liveItems().filter((i) => i.cat === id).length;
+  if (!confirm(`'${c.name}' 카테고리를 삭제할까요?` + (n ? `\n이 카테고리의 기존 내역 ${n}건은 그대로 남습니다.` : ''))) return;
+  c.deleted = true; c.updated = Date.now(); changed(); render();
+}
+async function saveGh() {
+  const repo = ($('#gRepo').value || '').trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, '');
+  const tok = ($('#gTok').value || '').trim() || getGh().token || '';
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return toast('저장소는 "아이디/저장소명" 형식으로 입력하세요');
+  if (!tok) return toast('토큰을 입력하세요');
+  setGh({ repo, token: tok });
+  render(); await syncNow({ manual: true });
+}
+function exportJson() {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `ledger-${todayStr()}.json`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+async function importJson(file) {
+  try {
+    const parsed = JSON.parse(await file.text());
+    if (!parsed || parsed.v !== 1 || !Array.isArray(parsed.items) || !Array.isArray(parsed.cats)) throw 0;
+    const inc = normData(parsed);
+    if (!confirm(`내역 ${inc.items.length}건, 카테고리 ${inc.cats.length}개를 현재 데이터와 병합할까요?\n(같은 항목은 더 최근에 수정된 쪽이 남습니다)`)) return;
+    data = mergeData(data, inc); changed(); render(); toast('가져왔습니다');
+  } catch (e) { toast('올바른 가계부 JSON 파일이 아닙니다'); }
+}
+
+/* ===================== 이벤트 ===================== */
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-tab],[data-act],[data-edit],[data-sumtype],[data-delcat],[data-newtype],[data-ym]');
+  if (!el) return;
+  const d = el.dataset;
+  if (d.tab) { state.tab = d.tab; render(); $('#view').scrollTop = 0; }
+  else if (d.edit) openEdit(d.edit);
+  else if (d.sumtype) { state.sumType = d.sumtype; render(); }
+  else if (d.ym) { state.ym = d.ym; render(); }
+  else if (d.delcat) delCat(d.delcat);
+  else if (d.newtype) { newCatType = d.newtype; document.querySelectorAll('[data-newtype]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.newtype === newCatType)); }
+  else if (d.act === 'prev') { state.ym = shiftYm(state.ym, -1); render(); }
+  else if (d.act === 'next') { state.ym = shiftYm(state.ym, 1); render(); }
+  else if (d.act === 'cat-add') addCat();
+  else if (d.act === 'gh-save') saveGh();
+  else if (d.act === 'sync') syncNow({ manual: true });
+  else if (d.act === 'gh-off') { if (confirm('연결을 해제할까요? 이 기기의 데이터는 그대로 남습니다.')) { localStorage.removeItem(LS_GH); setSync('idle', ''); render(); } }
+  else if (d.act === 'export') exportJson();
+  else if (d.act === 'import') $('#fileIn').click();
+});
+document.addEventListener('change', (e) => { if (e.target.id === 'fileIn' && e.target.files[0]) { importJson(e.target.files[0]); e.target.value = ''; } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'cName') { e.preventDefault(); addCat(); } });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && connected() && Date.now() - sync.lastTry > 30000) syncNow();
+});
+window.addEventListener('online', () => { if (connected() && sync.state === 'error') syncNow(); });
+
+/* ===================== 시작 ===================== */
+render();
+if (connected()) syncNow();
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
