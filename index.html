@@ -176,6 +176,13 @@ function defaultCats() { // 기기마다 같은 id를 써서 동기화 때 중�
   return [...DEFAULT_EXP.map((n, i) => ({ id: 'def-e' + i, name: n, type: 'expense', updated: 1, deleted: false })),
           ...DEFAULT_INC.map((n, i) => ({ id: 'def-i' + i, name: n, type: 'income', updated: 1, deleted: false }))];
 }
+const DEFAULT_PAY = ['카드', '현금', '계좌이체', '간편결제', '기타'];
+function defaultPays() { return DEFAULT_PAY.map((n, i) => ({ id: 'def-p' + i, name: n, updated: 1, deleted: false })); }
+const newId = () => 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); // 추가한 순서대로 정렬되는 id
+function normPay(x) {
+  if (!x || typeof x.id !== 'string' || !x.id || typeof x.name !== 'string') return null;
+  return { id: x.id, name: x.name, updated: Number(x.updated) || 0, deleted: !!x.deleted };
+}
 function normItem(x) {
   if (!x || typeof x.id !== 'string' || !x.id) return null;
   const amount = Number(x.amount);
@@ -193,7 +200,8 @@ function normCat(x) {
 function normData(d) {
   const items = (d && Array.isArray(d.items) ? d.items : []).map(normItem).filter(Boolean);
   const cats = (d && Array.isArray(d.cats) ? d.cats : []).map(normCat).filter(Boolean);
-  return { v: 1, items, cats };
+  const pays = (d && Array.isArray(d.pays) ? d.pays : []).map(normPay).filter(Boolean);
+  return { v: 1, items, cats, pays };
 }
 function mergeList(a, b) { // id별로 updated가 더 최신인 쪽을 남김
   const m = new Map();
@@ -201,12 +209,12 @@ function mergeList(a, b) { // id별로 updated가 더 최신인 쪽을 남김
   for (const y of b) { const x = m.get(y.id); if (!x || y.updated > x.updated) m.set(y.id, y); }
   return [...m.values()].sort((p, q) => (p.id < q.id ? -1 : p.id > q.id ? 1 : 0));
 }
-function mergeData(a, b) { return { v: 1, items: mergeList(a.items, b.items), cats: mergeList(a.cats, b.cats) }; }
-const canon = (d) => JSON.stringify({ v: 1, items: mergeList(d.items, []), cats: mergeList(d.cats, []) });
+function mergeData(a, b) { return { v: 1, items: mergeList(a.items, b.items), cats: mergeList(a.cats, b.cats), pays: mergeList(a.pays || [], b.pays || []) }; }
+const canon = (d) => JSON.stringify({ v: 1, items: mergeList(d.items, []), cats: mergeList(d.cats, []), pays: mergeList(d.pays || [], []) });
 
 let data = (() => {
-  try { const d = JSON.parse(localStorage.getItem(LS_DATA)); if (d && d.v === 1) return normData(d); } catch (e) {}
-  return { v: 1, items: [], cats: defaultCats() };
+  try { const d = JSON.parse(localStorage.getItem(LS_DATA)); if (d && d.v === 1) { const n = normData(d); if (!Array.isArray(d.pays)) n.pays = defaultPays(); return n; } } catch (e) {}
+  return { v: 1, items: [], cats: defaultCats(), pays: defaultPays() };
 })();
 let rev = 0;
 function persist() { try { localStorage.setItem(LS_DATA, JSON.stringify(data)); } catch (e) { toast('저장 공간이 부족합니다'); } }
@@ -215,8 +223,10 @@ function changed() { rev++; persist(); scheduleSync(1500); }
 const liveItems = () => data.items.filter((i) => !i.deleted);
 const liveCats = (type) => data.cats.filter((c) => !c.deleted && (!type || c.type === type));
 const catById = (id) => data.cats.find((c) => c.id === id);
-const PAYS = ['카드', '현금', '계좌이체', '간편결제', '기타'];
-const defaultPay = (type) => (type === 'income' ? '계좌이체' : '카드');
+const livePays = () => data.pays.filter((p) => !p.deleted);
+const payById = (id) => data.pays.find((p) => p.id === id) || data.pays.find((p) => p.name === id); // 예전 데이터는 이름으로 저장됨
+const payName = (id) => (payById(id) ? payById(id).name : id);
+const defaultPay = (type) => { const p = livePays().find((x) => x.id === (type === 'income' ? 'def-p2' : 'def-p0')); return p ? p.id : ''; };
 const isOther = (id) => { const c = catById(id); return !!c && c.name.startsWith('기타'); };
 const itemCatName = (i) => (isOther(i.cat) && i.catText) || catName(i.cat);
 const catName = (id) => (catById(id) ? catById(id).name : '기타');
@@ -269,13 +279,13 @@ async function readRemote() {
   if (!text && j.size > 0) { const raw = await gh(p, { accept: 'application/vnd.github.raw+json' }); if (!raw.ok) throw failFor(raw); text = await raw.text(); }
   let parsed = null;
   if (text.trim()) { try { parsed = JSON.parse(text); } catch (e) { parsed = null; } if (!parsed || parsed.v !== 1) throw new AppErr('원격 data.json 형식이 올바르지 않아 동기화를 멈췄습니다.'); }
-  return { data: parsed ? normData(parsed) : { v: 1, items: [], cats: [] }, sha: j.sha };
+  return { data: parsed ? normData(parsed) : { v: 1, items: [], cats: [], pays: [] }, sha: j.sha };
 }
 
 async function syncCore() {
   for (let attempt = 0; attempt < 4; attempt++) { // 최초 1번 + 충돌 재시도 최대 3번
     const remote = await readRemote();
-    const merged = mergeData(data, remote.data || { items: [], cats: [] });
+    const merged = mergeData(data, remote.data || { items: [], cats: [], pays: [] });
     if (canon(merged) !== canon(data)) { data = merged; persist(); refreshAfterSync(); }
     if (remote.data && canon(merged) === canon(remote.data)) return;
     const body = { message: 'update data.json', content: b64enc(JSON.stringify(merged) + '\n') };
@@ -365,9 +375,10 @@ function refreshAfterSync() { // 입력 중인 화면은 건드리지 않음
 function mountForm(el, item, { onSave, onDelete }) {
   const f = { type: item ? item.type : 'expense', amount: item ? item.amount : '', cat: item ? item.cat : null,
               date: item ? item.date : todayStr(), memo: item ? item.memo : '',
-              catText: item ? item.catText || '' : '', pay: item ? item.pay || '' : defaultPay('expense') };
+              catText: item ? item.catText || '' : '', pay: item ? (item.pay && payById(item.pay) ? payById(item.pay).id : item.pay || '') : defaultPay('expense') };
   const otherDefault = () => (catById(f.cat) ? catById(f.cat).name : '기타');
   const fmtAmt = (a) => (a === '' || a == null ? '' : Number(a).toLocaleString('ko-KR'));
+  const payList = () => { const l = livePays(); const cur = payById(f.pay); return cur && cur.deleted ? [...l, cur] : l; };
   function draw() {
     let cats = liveCats(f.type);
     if (item && item.type === f.type && catById(item.cat) && catById(item.cat).deleted) cats = [...cats, catById(item.cat)];
@@ -385,7 +396,7 @@ function mountForm(el, item, { onSave, onDelete }) {
         <div class="chips">${cats.length ? cats.map((c) => `<button class="chip" data-cat="${esc(c.id)}" aria-pressed="${c.id === f.cat}">${esc(c.name)}</button>`).join('') : '<span class="hint">설정에서 카테고리를 추가하세요.</span>'}</div>
         ${isOther(f.cat) ? `<label class="f" for="fCat">${esc(otherDefault())} 직접 입력</label><input id="fCat" type="text" maxlength="20" autocomplete="off" enterkeyhint="done" value="${esc(f.catText)}">` : ''}
         <label class="f">${f.type === 'income' ? '받은 방식' : '결제 방식'}</label>
-        <div class="chips">${PAYS.map((p) => `<button class="chip" data-pay="${p}" aria-pressed="${p === f.pay}">${p}</button>`).join('')}</div>
+        <div class="chips">${payList().map((p) => `<button class="chip" data-pay="${esc(p.id)}" aria-pressed="${p.id === f.pay}">${esc(p.name)}</button>`).join('') || '<span class="hint">설정에서 결제 방식을 추가하세요.</span>'}</div>
         <label class="f" for="fDate">날짜</label>
         <input id="fDate" type="date" value="${esc(f.date)}">
         <label class="f" for="fMemo">메모</label>
@@ -465,7 +476,7 @@ function viewList() {
   for (const [date, arr] of groups) {
     const t = totals(arr);
     html += `<section class="day"><div class="dayh"><span>${dayLabel(date)}</span><span class="num">${t.inc ? `<span class="inc">+${won(t.inc)}</span> ` : ''}${t.exp ? `<span class="exp">−${won(t.exp)}</span>` : ''}</span></div><div class="list">` +
-      arr.map((i) => `<button class="item" data-edit="${esc(i.id)}"><span class="swatch" style="background:${catColor(i.cat)}"></span><span class="mid"><span class="t">${esc(itemCatName(i))}</span>${i.memo || i.pay ? `<span class="m">${esc([i.pay, i.memo].filter(Boolean).join(' · '))}</span>` : ''}</span><span class="a num ${i.type === 'income' ? 'inc' : 'exp'}">${i.type === 'income' ? '+' : '−'}${won(i.amount)}</span></button>`).join('') +
+      arr.map((i) => `<button class="item" data-edit="${esc(i.id)}"><span class="swatch" style="background:${catColor(i.cat)}"></span><span class="mid"><span class="t">${esc(itemCatName(i))}</span>${i.memo || i.pay ? `<span class="m">${esc([i.pay && payName(i.pay), i.memo].filter(Boolean).join(' · '))}</span>` : ''}</span><span class="a num ${i.type === 'income' ? 'inc' : 'exp'}">${i.type === 'income' ? '+' : '−'}${won(i.amount)}</span></button>`).join('') +
       '</div></section>';
   }
   return html;
@@ -526,6 +537,10 @@ function viewSettings() {
       ${connected() ? '<button class="btn sm sec" data-act="sync">지금 동기화</button><button class="btn danger" data-act="gh-off">연결 해제</button>' : ''}
       <p id="syncStatus" class="status" role="status"></p>
     </div>
+    <div class="card"><h2>결제 방식</h2>${livePays().map((p) => `<div class="catrow"><span>${esc(p.name)}</span><button data-delpay="${esc(p.id)}" aria-label="${esc(p.name)} 삭제">삭제</button></div>`).join('') || '<div class="hint">없음</div>'}
+      <input id="pName" type="text" maxlength="20" autocomplete="off" enterkeyhint="done" placeholder="새 결제 방식 이름" style="margin-top:10px">
+      <button class="btn sm" data-act="pay-add">추가</button>
+    </div>
     <div class="card"><h2>지출 카테고리</h2>${catList('expense')}</div>
     <div class="card"><h2>수입 카테고리</h2>${catList('income')}</div>
     <div class="card"><h2>카테고리 추가</h2>
@@ -546,8 +561,20 @@ function addCat() {
   const name = ($('#cName').value || '').trim();
   if (!name) return toast('이름을 입력하세요');
   if (liveCats(newCatType).some((c) => c.name === name)) return toast('이미 있는 카테고리입니다');
-  data.cats.push({ id: uid(), name, type: newCatType, updated: Date.now(), deleted: false });
+  data.cats.push({ id: newId(), name, type: newCatType, updated: Date.now(), deleted: false });
   changed(); render(); toast('추가했습니다');
+}
+function addPay() {
+  const name = ($('#pName').value || '').trim();
+  if (!name) return toast('이름을 입력하세요');
+  if (livePays().some((p) => p.name === name)) return toast('이미 있는 결제 방식입니다');
+  data.pays.push({ id: newId(), name, updated: Date.now(), deleted: false });
+  changed(); render(); toast('추가했습니다');
+}
+function delPay(id) {
+  const p = data.pays.find((x) => x.id === id); if (!p) return;
+  if (!confirm(`'${p.name}' 결제 방식을 삭제할까요?\n기존 내역에는 이름이 그대로 표시됩니다.`)) return;
+  p.deleted = true; p.updated = Date.now(); changed(); render();
 }
 function delCat(id) {
   const c = catById(id); if (!c) return;
@@ -580,7 +607,7 @@ async function importJson(file) {
 
 /* ===================== 이벤트 ===================== */
 document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-tab],[data-act],[data-edit],[data-sumtype],[data-delcat],[data-newtype],[data-ym]');
+  const el = e.target.closest('[data-tab],[data-act],[data-edit],[data-sumtype],[data-delcat],[data-delpay],[data-newtype],[data-ym]');
   if (!el) return;
   const d = el.dataset;
   if (d.tab) { state.tab = d.tab; render(); $('#view').scrollTop = 0; }
@@ -588,6 +615,8 @@ document.addEventListener('click', (e) => {
   else if (d.sumtype) { state.sumType = d.sumtype; render(); }
   else if (d.ym) { state.ym = d.ym; render(); }
   else if (d.delcat) delCat(d.delcat);
+  else if (d.delpay) delPay(d.delpay);
+  else if (d.act === 'pay-add') addPay();
   else if (d.newtype) { newCatType = d.newtype; document.querySelectorAll('[data-newtype]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.newtype === newCatType)); }
   else if (d.act === 'prev') { state.ym = shiftYm(state.ym, -1); render(); }
   else if (d.act === 'next') { state.ym = shiftYm(state.ym, 1); render(); }
@@ -599,7 +628,8 @@ document.addEventListener('click', (e) => {
   else if (d.act === 'import') $('#fileIn').click();
 });
 document.addEventListener('change', (e) => { if (e.target.id === 'fileIn' && e.target.files[0]) { importJson(e.target.files[0]); e.target.value = ''; } });
-document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'cName') { e.preventDefault(); addCat(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'cName') { e.preventDefault(); addCat(); }
+  if (e.key === 'Enter' && e.target.id === 'pName') { e.preventDefault(); addPay(); } });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && connected() && Date.now() - sync.lastTry > 30000) syncNow();
 });
