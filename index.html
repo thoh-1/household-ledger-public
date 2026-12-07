@@ -180,8 +180,11 @@ function normItem(x) {
   if (!x || typeof x.id !== 'string' || !x.id) return null;
   const amount = Number(x.amount);
   if (!['income', 'expense'].includes(x.type) || !Number.isFinite(amount) || amount < 0 || !DATE_RE.test(x.date || '')) return null;
-  return { id: x.id, type: x.type, amount: Math.round(amount), cat: String(x.cat ?? ''), date: x.date,
-           memo: String(x.memo ?? ''), updated: Number(x.updated) || 0, deleted: !!x.deleted };
+  const o = { id: x.id, type: x.type, amount: Math.round(amount), cat: String(x.cat ?? ''), date: x.date,
+              memo: String(x.memo ?? ''), updated: Number(x.updated) || 0, deleted: !!x.deleted };
+  if (x.catText) o.catText = String(x.catText); // 선택 필드: 카테고리 '기타' 직접 입력
+  if (x.pay) o.pay = String(x.pay);              // 선택 필드: 결제 방식
+  return o;
 }
 function normCat(x) {
   if (!x || typeof x.id !== 'string' || !x.id || typeof x.name !== 'string' || !['income', 'expense'].includes(x.type)) return null;
@@ -212,6 +215,10 @@ function changed() { rev++; persist(); scheduleSync(1500); }
 const liveItems = () => data.items.filter((i) => !i.deleted);
 const liveCats = (type) => data.cats.filter((c) => !c.deleted && (!type || c.type === type));
 const catById = (id) => data.cats.find((c) => c.id === id);
+const PAYS = ['카드', '현금', '계좌이체', '간편결제', '기타'];
+const defaultPay = (type) => (type === 'income' ? '계좌이체' : '카드');
+const isOther = (id) => { const c = catById(id); return !!c && c.name.startsWith('기타'); };
+const itemCatName = (i) => (isOther(i.cat) && i.catText) || catName(i.cat);
 const catName = (id) => (catById(id) ? catById(id).name : '기타');
 const PALETTE = ['#e5484d', '#f59e0b', '#3b82f6', '#8b5cf6', '#10b981', '#ec4899', '#14b8a6', '#64748b', '#f97316', '#84cc16', '#06b6d4', '#a855f7'];
 const catColor = (id) => { const i = data.cats.findIndex((c) => c.id === id); return PALETTE[(i < 0 ? 7 : i) % PALETTE.length]; };
@@ -357,12 +364,15 @@ function refreshAfterSync() { // 입력 중인 화면은 건드리지 않음
 /* ===================== 입력 폼 (입력 탭 + 수정 시트 공용) ===================== */
 function mountForm(el, item, { onSave, onDelete }) {
   const f = { type: item ? item.type : 'expense', amount: item ? item.amount : '', cat: item ? item.cat : null,
-              date: item ? item.date : todayStr(), memo: item ? item.memo : '' };
+              date: item ? item.date : todayStr(), memo: item ? item.memo : '',
+              catText: item ? item.catText || '' : '', pay: item ? item.pay || '' : defaultPay('expense') };
+  const otherDefault = () => (catById(f.cat) ? catById(f.cat).name : '기타');
   const fmtAmt = (a) => (a === '' || a == null ? '' : Number(a).toLocaleString('ko-KR'));
   function draw() {
     let cats = liveCats(f.type);
     if (item && item.type === f.type && catById(item.cat) && catById(item.cat).deleted) cats = [...cats, catById(item.cat)];
-    if (!cats.some((c) => c.id === f.cat)) f.cat = cats[0] ? cats[0].id : null;
+    if (!cats.some((c) => c.id === f.cat)) { f.cat = cats[0] ? cats[0].id : null; f.catText = ''; }
+    if (isOther(f.cat) && !f.catText) f.catText = otherDefault();
     el.innerHTML = `
       <div class="card">
         <div class="seg" role="group" aria-label="구분">
@@ -373,6 +383,9 @@ function mountForm(el, item, { onSave, onDelete }) {
         <div class="amtwrap"><input id="fAmt" class="amount num" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" placeholder="0" value="${fmtAmt(f.amount)}" style="padding-left:40px"></div>
         <label class="f">카테고리</label>
         <div class="chips">${cats.length ? cats.map((c) => `<button class="chip" data-cat="${esc(c.id)}" aria-pressed="${c.id === f.cat}">${esc(c.name)}</button>`).join('') : '<span class="hint">설정에서 카테고리를 추가하세요.</span>'}</div>
+        ${isOther(f.cat) ? `<label class="f" for="fCat">${esc(otherDefault())} 직접 입력</label><input id="fCat" type="text" maxlength="20" autocomplete="off" enterkeyhint="done" value="${esc(f.catText)}">` : ''}
+        <label class="f">${f.type === 'income' ? '받은 방식' : '결제 방식'}</label>
+        <div class="chips">${PAYS.map((p) => `<button class="chip" data-pay="${p}" aria-pressed="${p === f.pay}">${p}</button>`).join('')}</div>
         <label class="f" for="fDate">날짜</label>
         <input id="fDate" type="date" value="${esc(f.date)}">
         <label class="f" for="fMemo">메모</label>
@@ -384,8 +397,9 @@ function mountForm(el, item, { onSave, onDelete }) {
   draw();
   el.onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.type) { f.type = b.dataset.type; draw(); }
-    else if (b.dataset.cat) { f.cat = b.dataset.cat; el.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', c.dataset.cat === f.cat)); }
+    if (b.dataset.type) { f.type = b.dataset.type; f.catText = ''; if (!item) f.pay = defaultPay(f.type); draw(); }
+    else if (b.dataset.cat) { f.cat = b.dataset.cat; f.catText = ''; draw(); }
+    else if (b.dataset.pay) { f.pay = f.pay === b.dataset.pay ? '' : b.dataset.pay; draw(); }
     else if ('save' in b.dataset) save();
     else if ('del' in b.dataset) { if (confirm('이 내역을 삭제할까요?')) onDelete(); }
   };
@@ -400,6 +414,7 @@ function mountForm(el, item, { onSave, onDelete }) {
       t.setSelectionRange(pos, pos);
     } else if (t.id === 'fDate') f.date = t.value;
     else if (t.id === 'fMemo') f.memo = t.value;
+    else if (t.id === 'fCat') f.catText = t.value;
   };
   el.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.target.blur(); } };
   function save() {
@@ -408,10 +423,13 @@ function mountForm(el, item, { onSave, onDelete }) {
     if (!f.cat) return toast('카테고리를 선택하세요');
     if (!DATE_RE.test(f.date)) return toast('날짜를 선택하세요');
     const now = Date.now();
-    if (item) Object.assign(item, { type: f.type, amount, cat: f.cat, date: f.date, memo: f.memo.trim(), updated: now, deleted: false });
-    else data.items.push({ id: uid(), type: f.type, amount, cat: f.cat, date: f.date, memo: f.memo.trim(), updated: now, deleted: false });
+    const rec = { type: f.type, amount, cat: f.cat, date: f.date, memo: f.memo.trim(), updated: now, deleted: false };
+    if (isOther(f.cat)) rec.catText = f.catText.trim() || otherDefault();
+    if (f.pay) rec.pay = f.pay;
+    if (item) { delete item.catText; delete item.pay; Object.assign(item, rec); }
+    else data.items.push({ id: uid(), ...rec });
     changed();
-    if (!item) { f.amount = ''; f.memo = ''; draw(); toast('저장했습니다'); }
+    if (!item) { f.amount = ''; f.memo = ''; f.catText = ''; draw(); toast('저장했습니다'); }
     onSave();
   }
   return { focusAmount: () => $('#fAmt', el)?.focus() };
@@ -447,7 +465,7 @@ function viewList() {
   for (const [date, arr] of groups) {
     const t = totals(arr);
     html += `<section class="day"><div class="dayh"><span>${dayLabel(date)}</span><span class="num">${t.inc ? `<span class="inc">+${won(t.inc)}</span> ` : ''}${t.exp ? `<span class="exp">−${won(t.exp)}</span>` : ''}</span></div><div class="list">` +
-      arr.map((i) => `<button class="item" data-edit="${esc(i.id)}"><span class="swatch" style="background:${catColor(i.cat)}"></span><span class="mid"><span class="t">${esc(catName(i.cat))}</span>${i.memo ? `<span class="m">${esc(i.memo)}</span>` : ''}</span><span class="a num ${i.type === 'income' ? 'inc' : 'exp'}">${i.type === 'income' ? '+' : '−'}${won(i.amount)}</span></button>`).join('') +
+      arr.map((i) => `<button class="item" data-edit="${esc(i.id)}"><span class="swatch" style="background:${catColor(i.cat)}"></span><span class="mid"><span class="t">${esc(itemCatName(i))}</span>${i.memo || i.pay ? `<span class="m">${esc([i.pay, i.memo].filter(Boolean).join(' · '))}</span>` : ''}</span><span class="a num ${i.type === 'income' ? 'inc' : 'exp'}">${i.type === 'income' ? '+' : '−'}${won(i.amount)}</span></button>`).join('') +
       '</div></section>';
   }
   return html;
