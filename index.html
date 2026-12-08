@@ -476,9 +476,9 @@ function sumRow(t) {
   return `<div class="sumrow"><div><small>수입</small><strong class="inc num">${won(t.inc)}</strong></div><div><small>지출</small><strong class="exp num">${won(t.exp)}</strong></div><div><small>잔액</small><strong class="num">${t.inc - t.exp < 0 ? '−' : ''}${won(Math.abs(t.inc - t.exp))}</strong></div></div>`;
 }
 function viewList() {
-  const items = monthItems(state.ym).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.updated - a.updated));
-  let html = monthNav() + sumRow(totals(items));
-  if (!items.length) return html + '<div class="empty">이 달에는 내역이 없습니다.</div>';
+  const items = periodItems().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.updated - a.updated));
+  let html = periodNav() + sumRow(totals(items));
+  if (!items.length) return html + `<div class="empty">이 ${state.period === 'week' ? '주' : '달'}에는 내역이 없습니다.</div>`;
   const groups = new Map();
   for (const i of items) { if (!groups.has(i.date)) groups.set(i.date, []); groups.get(i.date).push(i); }
   for (const [date, arr] of groups) {
