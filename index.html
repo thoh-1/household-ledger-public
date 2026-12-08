@@ -248,7 +248,7 @@ const catById = (id) => data.cats.find((c) => c.id === id);
 const livePays = () => ordered(data.pays.filter((p) => !p.deleted));
 const payById = (id) => data.pays.find((p) => p.id === id) || data.pays.find((p) => p.name === id); // 예전 데이터는 이름으로 저장됨
 const payName = (id) => (payById(id) ? payById(id).name : id);
-const defaultPay = (type) => { const p = livePays().find((x) => x.id === (type === 'income' ? 'def-p2' : 'def-p0')); return p ? p.id : ''; };
+const defaultPay = (type) => { if (type === 'income') return ''; const p = livePays().find((x) => x.id === (type === 'income' ? 'def-p2' : 'def-p0')); return p ? p.id : ''; };
 const isOther = (id) => { const c = catById(id); return !!c && c.name.startsWith('기타'); };
 const itemCatName = (i) => (isOther(i.cat) && i.catText) || catName(i.cat);
 const catName = (id) => (catById(id) ? catById(id).name : '기타');
@@ -416,6 +416,7 @@ function mountForm(el, item, { onSave, onDelete }) {
     if (item && item.type === f.type && catById(item.cat) && catById(item.cat).deleted) cats = [...cats, catById(item.cat)];
     if (!cats.some((c) => c.id === f.cat)) { f.cat = cats[0] ? cats[0].id : null; f.catText = ''; }
     if (isOther(f.cat) && !f.catText) f.catText = otherDefault();
+    const payBlock = f.type === 'income' ? '' : `<label class="f">결제 방식</label><div class="chips">${payList().map((p) => `<button class="chip" data-pay="${esc(p.id)}" aria-pressed="${p.id === f.pay}">${esc(p.name)}</button>`).join('') || '<span class="hint">설정에서 결제 방식을 추가하세요.</span>'}</div>`;
     el.innerHTML = `
       <div class="card">
         <div class="seg" role="group" aria-label="구분">
@@ -427,8 +428,7 @@ function mountForm(el, item, { onSave, onDelete }) {
         <label class="f">카테고리</label>
         <div class="chips">${cats.length ? cats.map((c) => `<button class="chip" data-cat="${esc(c.id)}" aria-pressed="${c.id === f.cat}">${esc(c.name)}</button>`).join('') : '<span class="hint">설정에서 카테고리를 추가하세요.</span>'}</div>
         ${isOther(f.cat) ? `<label class="f" for="fCat">${esc(otherDefault())} 직접 입력</label><input id="fCat" type="text" maxlength="20" autocomplete="off" enterkeyhint="done" value="${esc(f.catText)}">` : ''}
-        <label class="f">${f.type === 'income' ? '받은 방식' : '결제 방식'}</label>
-        <div class="chips">${payList().map((p) => `<button class="chip" data-pay="${esc(p.id)}" aria-pressed="${p.id === f.pay}">${esc(p.name)}</button>`).join('') || '<span class="hint">설정에서 결제 방식을 추가하세요.</span>'}</div>
+        ${payBlock}
         <label class="f" for="fDate">날짜</label>
         <input id="fDate" type="date" value="${esc(f.date)}">
         <label class="f" for="fMemo">메모</label>
@@ -468,7 +468,7 @@ function mountForm(el, item, { onSave, onDelete }) {
     const now = Date.now();
     const rec = { type: f.type, amount, cat: f.cat, date: f.date, memo: f.memo.trim(), updated: now, deleted: false };
     if (isOther(f.cat)) rec.catText = f.catText.trim() || otherDefault();
-    if (f.pay) rec.pay = f.pay;
+    if (f.pay && f.type === 'expense') rec.pay = f.pay;
     if (item) { delete item.catText; delete item.pay; Object.assign(item, rec); }
     else data.items.push({ id: uid(), ...rec });
     changed();
@@ -508,7 +508,7 @@ function viewList() {
   for (const [date, arr] of groups) {
     const t = totals(arr);
     html += `<section class="day"><div class="dayh"><span>${dayLabel(date)}</span><span class="num">${t.inc ? `<span class="inc">+${won(t.inc)}</span> ` : ''}${t.exp ? `<span class="exp">−${won(t.exp)}</span>` : ''}</span></div><div class="list">` +
-      arr.map((i) => `<div class="irow"><div class="rowin"><button class="item" data-edit="${esc(i.id)}"><span class="swatch" style="background:${catColor(i.cat)}"></span><span class="mid"><span class="t">${esc(itemCatName(i))}</span>${i.memo || i.pay ? `<span class="m">${esc([i.pay && payName(i.pay), i.memo].filter(Boolean).join(' · '))}</span>` : ''}</span><span class="a num ${i.type === 'income' ? 'inc' : 'exp'}">${i.type === 'income' ? '+' : '−'}${won(i.amount)}</span></button></div><button class="rowdel" data-delitem="${esc(i.id)}" aria-label="삭제">삭제</button></div>`).join('') +
+      arr.map((i) => `<div class="irow"><div class="rowin"><button class="item" data-edit="${esc(i.id)}"><span class="swatch" style="background:${catColor(i.cat)}"></span><span class="mid"><span class="t">${esc(itemCatName(i))}</span>${i.memo || i.pay ? `<span class="m">${esc([i.pay && i.type === 'expense' && payName(i.pay), i.memo].filter(Boolean).join(' · '))}</span>` : ''}</span><span class="a num ${i.type === 'income' ? 'inc' : 'exp'}">${i.type === 'income' ? '+' : '−'}${won(i.amount)}</span></button></div><button class="rowdel" data-delitem="${esc(i.id)}" aria-label="삭제">삭제</button></div>`).join('') +
       '</div></section>';
   }
   return html;
