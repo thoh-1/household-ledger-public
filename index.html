@@ -338,7 +338,15 @@ function updateSyncUI() {
 }
 
 /* ===================== UI 기본 ===================== */
-const state = { tab: 'input', ym: ymNow(), sumType: 'expense' };
+const state = { tab: 'input', ym: ymNow(), sumType: 'expense', period: 'month', wk: '' };
+/* 주 단위(월요일 시작) 도우미 */
+const parseD = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const fmtD = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const shiftDay = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); return fmtD(d); };
+const mondayOf = (s) => shiftDay(s, -((parseD(s).getDay() + 6) % 7));
+state.wk = mondayOf(todayStr());
+const md = (s) => `${Number(s.slice(5, 7))}.${Number(s.slice(8))}`;
+const weekLabel = (wk) => `${wk.slice(0, 4)}년 ${md(wk)} ~ ${md(shiftDay(wk, 6))}`;
 let toastTimer;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2200); }
 
@@ -488,38 +496,46 @@ function donut(entries, total) {
   const segs = entries.map((e) => { const len = (e.sum / total) * 100; const s = `<circle cx="21" cy="21" r="15.9155" fill="none" stroke="${e.color}" stroke-width="6" pathLength="100" stroke-dasharray="${len} ${100 - len}" stroke-dashoffset="${-off}"/>`; off += len; return s; }).join('');
   return `<svg viewBox="0 0 42 42" role="img" aria-label="카테고리별 도넛 그래프"><circle cx="21" cy="21" r="15.9155" fill="none" stroke="var(--fill)" stroke-width="6"/>${segs}</svg>`;
 }
+const weekItems = (wk) => { const end = shiftDay(wk, 6); return liveItems().filter((i) => i.date >= wk && i.date <= end); };
+const periodItems = () => (state.period === 'week' ? weekItems(state.wk) : monthItems(state.ym));
+function periodNav() {
+  const w = state.period === 'week';
+  return `<div class="seg" role="group" aria-label="기간 단위"><button data-period="month" aria-pressed="${!w}">월별</button><button data-period="week" aria-pressed="${w}">주별</button></div>
+    <div class="month"><button class="nav" data-act="pprev" aria-label="${w ? '이전 주' : '이전 달'}">‹</button><b>${w ? weekLabel(state.wk) : ymLabel(state.ym)}</b><button class="nav" data-act="pnext" aria-label="${w ? '다음 주' : '다음 달'}">›</button></div>`;
+}
 function barChart() {
-  const months = [-5, -4, -3, -2, -1, 0].map((n) => shiftYm(state.ym, n));
-  const vals = months.map((m) => totals(monthItems(m)));
+  const w = state.period === 'week';
+  const months = [-5, -4, -3, -2, -1, 0].map((n) => (w ? shiftDay(state.wk, n * 7) : shiftYm(state.ym, n)));
+  const vals = months.map((m) => totals(w ? weekItems(m) : monthItems(m)));
   const max = Math.max(1, ...vals.flatMap((v) => [v.inc, v.exp]));
   const W = 320, H = 150, base = 118, top = 16, gw = W / 6, bw = 14;
   let g = '';
   months.forEach((m, i) => {
     const cx = gw * i + gw / 2, hi = (vals[i].inc / max) * (base - top), he = (vals[i].exp / max) * (base - top);
-    g += `<g class="g" data-ym="${m}"><rect x="${gw * i}" y="0" width="${gw}" height="${H}" fill="transparent"/>` +
+    g += `<g class="g" ${w ? `data-wk="${m}"` : `data-ym="${m}"`}><rect x="${gw * i}" y="0" width="${gw}" height="${H}" fill="transparent"/>` +
       `<rect x="${cx - bw - 1}" y="${base - hi}" width="${bw}" height="${Math.max(hi, vals[i].inc ? 1.5 : 0)}" rx="3" fill="var(--inc)"/>` +
       `<rect x="${cx + 1}" y="${base - he}" width="${bw}" height="${Math.max(he, vals[i].exp ? 1.5 : 0)}" rx="3" fill="var(--exp)"/>` +
-      `<text x="${cx}" y="${base + 16}" text-anchor="middle" class="${m === state.ym ? 'cur' : ''}">${Number(m.slice(5))}월</text></g>`;
+      `<text x="${cx}" y="${base + 16}" text-anchor="middle" class="${m === (w ? state.wk : state.ym) ? 'cur' : ''}">${w ? md(m) : Number(m.slice(5)) + '월'}</text></g>`;
   });
   const man = (n) => (n >= 10000 ? Math.round(n / 10000).toLocaleString('ko-KR') + '만' : n.toLocaleString('ko-KR'));
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="최근 6개월 수입과 지출"><line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="var(--line)"/><text x="0" y="10">최대 ${man(max)}원</text>${g}</svg>
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${w ? '최근 6주' : '최근 6개월'} 수입과 지출"><line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="var(--line)"/><text x="0" y="10">최대 ${man(max)}원</text>${g}</svg>
     <div class="key"><span><i style="background:var(--inc)"></i>수입</span><span><i style="background:var(--exp)"></i>지출</span></div>`;
 }
 function viewSummary() {
-  const items = monthItems(state.ym), t = totals(items);
+  const items = periodItems(), t = totals(items), wk = state.period === 'week';
   const type = state.sumType, byCat = new Map();
   for (const i of items) if (i.type === type) byCat.set(i.cat, (byCat.get(i.cat) || 0) + i.amount);
   const total = [...byCat.values()].reduce((a, b) => a + b, 0);
   const entries = [...byCat].map(([id, sum]) => ({ id, sum, name: catName(id), color: catColor(id) })).sort((a, b) => b.sum - a.sum);
   const cls = type === 'income' ? 'inc' : 'exp';
-  return monthNav() + sumRow(t) + `
+  return periodNav() + sumRow(t) + `
     <div class="card"><h2>카테고리별</h2>
       <div class="seg" role="group"><button class="exp" data-sumtype="expense" aria-pressed="${type === 'expense'}">지출</button><button class="inc" data-sumtype="income" aria-pressed="${type === 'income'}">수입</button></div>
       ${total ? `<div class="donutwrap">${donut(entries, total)}<div class="donutc"><small>${type === 'income' ? '총 수입' : '총 지출'}</small><b class="num ${cls}">${won(total)}</b></div></div>` +
         entries.map((e) => `<div class="legend"><span class="swatch" style="background:${e.color}"></span><span class="n">${esc(e.name)}</span><span class="p num">${(e.sum / total * 100).toFixed(1)}%</span><span class="v num">${won(e.sum)}</span></div>`).join('')
-        : '<div class="empty" style="padding:24px 0">이 달의 ' + (type === 'income' ? '수입' : '지출') + ' 내역이 없습니다.</div>'}
+        : '<div class="empty" style="padding:24px 0">이 ' + (wk ? '주' : '달') + '의 ' + (type === 'income' ? '수입' : '지출') + ' 내역이 없습니다.</div>'}
     </div>
-    <div class="card bars"><h2>최근 6개월 (막대를 누르면 그 달로 이동)</h2>${barChart()}</div>`;
+    <div class="card bars"><h2>${wk ? '최근 6주 (막대를 누르면 그 주로 이동)' : '최근 6개월 (막대를 누르면 그 달로 이동)'}</h2>${barChart()}</div>`;
 }
 
 /* ===================== 설정 ===================== */
@@ -607,13 +623,24 @@ async function importJson(file) {
 
 /* ===================== 이벤트 ===================== */
 document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-tab],[data-act],[data-edit],[data-sumtype],[data-delcat],[data-delpay],[data-newtype],[data-ym]');
+  const el = e.target.closest('[data-tab],[data-act],[data-edit],[data-sumtype],[data-delcat],[data-delpay],[data-newtype],[data-ym],[data-wk],[data-period]');
   if (!el) return;
   const d = el.dataset;
   if (d.tab) { state.tab = d.tab; render(); $('#view').scrollTop = 0; }
   else if (d.edit) openEdit(d.edit);
   else if (d.sumtype) { state.sumType = d.sumtype; render(); }
   else if (d.ym) { state.ym = d.ym; render(); }
+  else if (d.wk) { state.wk = d.wk; render(); }
+  else if (d.period) {
+    if (d.period === 'week' && state.period === 'month') state.wk = mondayOf(state.ym === ymNow() ? todayStr() : state.ym + '-01');
+    if (d.period === 'month' && state.period === 'week') state.ym = state.wk.slice(0, 7);
+    state.period = d.period; render();
+  }
+  else if (d.act === 'pprev' || d.act === 'pnext') {
+    const n = d.act === 'pprev' ? -1 : 1;
+    if (state.period === 'week') state.wk = shiftDay(state.wk, n * 7); else state.ym = shiftYm(state.ym, n);
+    render();
+  }
   else if (d.delcat) delCat(d.delcat);
   else if (d.delpay) delPay(d.delpay);
   else if (d.act === 'pay-add') addPay();
