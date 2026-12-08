@@ -90,8 +90,9 @@ input:focus,select:focus{border-color:var(--accent)}
 .day{margin:0 0 12px}
 .dayh{display:flex;justify-content:space-between;align-items:baseline;padding:0 4px 6px;font-size:13px;color:var(--sub)}
 .list{background:var(--card);border-radius:14px;overflow:hidden;box-shadow:var(--shadow)}
-.item{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 14px;text-align:left;border-top:1px solid var(--line)}
-.item:first-child{border-top:0}
+.item{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 14px;text-align:left}
+.irow{border-top:1px solid var(--line)}
+.irow:first-child{border-top:0}
 .item:active{background:var(--fill)}
 .swatch{width:10px;height:10px;border-radius:50%;flex:none}
 .item .mid{flex:1;min-width:0}
@@ -121,10 +122,10 @@ input:focus,select:focus{border-color:var(--accent)}
 .hint{font-size:13px;color:var(--sub);margin:8px 0 0}
 .status{font-size:14px;margin:10px 0 0;word-break:keep-all}
 .status.err{color:var(--exp)} .status.ok{color:var(--accent)}
-.catrow{position:relative;overflow:hidden;border-top:1px solid var(--line)}
+.catrow,.irow{position:relative;overflow:hidden;border-top:1px solid var(--line)}
 .rowin{-webkit-user-select:none;user-select:none;display:flex;align-items:center;min-height:46px;background:var(--card);position:relative;z-index:1;touch-action:pan-y;transition:transform .2s}
 .rowin.drag{transition:none}
-.catrow .rowdel{position:absolute;right:0;top:0;bottom:0;width:80px;background:var(--exp);color:#fff;font-weight:600;font-size:15px}
+.catrow .rowdel,.irow .rowdel{position:absolute;right:0;top:0;bottom:0;width:80px;background:var(--exp);color:#fff;font-weight:600;font-size:15px}
 .catrow:first-of-type{border-top:0}
 .catrow button{min-width:44px;min-height:44px;color:var(--exp);font-size:14px}
 
@@ -386,6 +387,7 @@ const head = (title) => `<div class="head"><h1>${title}</h1><span class="pill" h
 const monthNav = () => `<div class="month"><button class="nav" data-act="prev" aria-label="이전 달">‹</button><b>${ymLabel(state.ym)}</b><button class="nav" data-act="next" aria-label="다음 달">›</button></div>`;
 
 function render() {
+  openRow = null;
   drawTabs();
   const v = $('#view');
   if (state.tab === 'input') { v.innerHTML = head('입력') + '<div id="formHost"></div>'; mountForm($('#formHost'), null, { onSave: () => {} }); }
@@ -506,7 +508,7 @@ function viewList() {
   for (const [date, arr] of groups) {
     const t = totals(arr);
     html += `<section class="day"><div class="dayh"><span>${dayLabel(date)}</span><span class="num">${t.inc ? `<span class="inc">+${won(t.inc)}</span> ` : ''}${t.exp ? `<span class="exp">−${won(t.exp)}</span>` : ''}</span></div><div class="list">` +
-      arr.map((i) => `<button class="item" data-edit="${esc(i.id)}"><span class="swatch" style="background:${catColor(i.cat)}"></span><span class="mid"><span class="t">${esc(itemCatName(i))}</span>${i.memo || i.pay ? `<span class="m">${esc([i.pay && payName(i.pay), i.memo].filter(Boolean).join(' · '))}</span>` : ''}</span><span class="a num ${i.type === 'income' ? 'inc' : 'exp'}">${i.type === 'income' ? '+' : '−'}${won(i.amount)}</span></button>`).join('') +
+      arr.map((i) => `<div class="irow"><div class="rowin"><button class="item" data-edit="${esc(i.id)}"><span class="swatch" style="background:${catColor(i.cat)}"></span><span class="mid"><span class="t">${esc(itemCatName(i))}</span>${i.memo || i.pay ? `<span class="m">${esc([i.pay && payName(i.pay), i.memo].filter(Boolean).join(' · '))}</span>` : ''}</span><span class="a num ${i.type === 'income' ? 'inc' : 'exp'}">${i.type === 'income' ? '+' : '−'}${won(i.amount)}</span></button></div><button class="rowdel" data-delitem="${esc(i.id)}" aria-label="삭제">삭제</button></div>`).join('') +
       '</div></section>';
   }
   return html;
@@ -722,7 +724,7 @@ document.addEventListener('pointerdown', (e) => {
 
 /* ===================== 이벤트 ===================== */
 document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-tab],[data-act],[data-edit],[data-sumtype],[data-delcat],[data-color],[data-pick],[data-delpay],[data-newtype],[data-ym],[data-wk],[data-period]');
+  const el = e.target.closest('[data-tab],[data-act],[data-edit],[data-sumtype],[data-delcat],[data-delitem],[data-color],[data-pick],[data-delpay],[data-newtype],[data-ym],[data-wk],[data-period]');
   if (!el) return;
   const d = el.dataset;
   if (d.tab) { state.tab = d.tab; render(); $('#view').scrollTop = 0; }
@@ -742,6 +744,10 @@ document.addEventListener('click', (e) => {
   }
   else if (d.color) openColor(d.color);
   else if (d.pick !== undefined) { if (el.closest('#newPal')) { newCatColor = d.pick; $('#newPal').innerHTML = swatches(newCatColor); } }
+  else if (d.delitem) {
+    const it = data.items.find((x) => x.id === d.delitem);
+    if (it && confirm('이 내역을 삭제할까요?')) { it.deleted = true; it.updated = Date.now(); changed(); const y = $('#view').scrollTop; render(); $('#view').scrollTop = y; toast('삭제했습니다'); }
+  }
   else if (d.delcat) delCat(d.delcat);
   else if (d.delpay) delPay(d.delpay);
   else if (d.act === 'pay-add') addPay();
