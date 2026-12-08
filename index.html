@@ -121,7 +121,10 @@ input:focus,select:focus{border-color:var(--accent)}
 .hint{font-size:13px;color:var(--sub);margin:8px 0 0}
 .status{font-size:14px;margin:10px 0 0;word-break:keep-all}
 .status.err{color:var(--exp)} .status.ok{color:var(--accent)}
-.catrow{display:flex;align-items:center;justify-content:space-between;min-height:46px;border-top:1px solid var(--line)}
+.catrow{position:relative;overflow:hidden;border-top:1px solid var(--line)}
+.rowin{-webkit-user-select:none;user-select:none;display:flex;align-items:center;min-height:46px;background:var(--card);position:relative;z-index:1;touch-action:pan-y;transition:transform .2s}
+.rowin.drag{transition:none}
+.catrow .rowdel{position:absolute;right:0;top:0;bottom:0;width:80px;background:var(--exp);color:#fff;font-weight:600;font-size:15px}
 .catrow:first-of-type{border-top:0}
 .catrow button{min-width:44px;min-height:44px;color:var(--exp);font-size:14px}
 
@@ -561,7 +564,7 @@ function viewSummary() {
 function viewSettings() {
   const g = getGh();
   const grip = '<button class="grip" aria-label="순서 바꾸기" title="끌어서 순서 바꾸기">≡</button>';
-  const catList = (type) => '<div class="sortlist" data-kind="cat">' + liveCats(type).map((c) => `<div class="catrow" data-rid="${esc(c.id)}">${grip}<button class="colorbtn" data-color="${esc(c.id)}" aria-label="${esc(c.name)} 색 바꾸기"><i style="background:${catColor(c.id)}"></i></button><span style="flex:1">${esc(c.name)}</span><button data-delcat="${esc(c.id)}" aria-label="${esc(c.name)} 삭제">삭제</button></div>`).join('') + '</div>';
+  const catList = (type) => '<div class="sortlist" data-kind="cat">' + liveCats(type).map((c) => `<div class="catrow" data-rid="${esc(c.id)}"><div class="rowin">${grip}<button class="colorbtn" data-color="${esc(c.id)}" aria-label="${esc(c.name)} 색 바꾸기"><i style="background:${catColor(c.id)}"></i></button><span style="flex:1">${esc(c.name)}</span></div><button class="rowdel" data-delcat="${esc(c.id)}" aria-label="${esc(c.name)} 삭제">삭제</button></div>`).join('') + '</div>';
   return `
     <div class="card"><h2>GitHub 연결</h2>
       <label class="f" for="gRepo" style="margin-top:0">저장소 (아이디/저장소명)</label>
@@ -573,7 +576,7 @@ function viewSettings() {
       ${connected() ? '<button class="btn sm sec" data-act="sync">지금 동기화</button><button class="btn danger" data-act="gh-off">연결 해제</button>' : ''}
       <p id="syncStatus" class="status" role="status"></p>
     </div>
-    <div class="card"><h2>결제 방식</h2><div class="sortlist" data-kind="pay">${livePays().map((p) => `<div class="catrow" data-rid="${esc(p.id)}">${grip}<span style="flex:1">${esc(p.name)}</span><button data-delpay="${esc(p.id)}" aria-label="${esc(p.name)} 삭제">삭제</button></div>`).join('')}</div>
+    <div class="card"><h2>결제 방식</h2><div class="sortlist" data-kind="pay">${livePays().map((p) => `<div class="catrow" data-rid="${esc(p.id)}"><div class="rowin">${grip}<span style="flex:1">${esc(p.name)}</span></div><button class="rowdel" data-delpay="${esc(p.id)}" aria-label="${esc(p.name)} 삭제">삭제</button></div>`).join('')}</div>
       <input id="pName" type="text" maxlength="20" autocomplete="off" enterkeyhint="done" placeholder="새 결제 방식 이름" style="margin-top:10px">
       <button class="btn sm" data-act="pay-add">추가</button>
     </div>
@@ -657,6 +660,36 @@ async function importJson(file) {
     data = mergeData(data, inc); changed(); render(); toast('가져왔습니다');
   } catch (e) { toast('올바른 가계부 JSON 파일이 아닙니다'); }
 }
+
+/* ===================== 왼쪽 스와이프로 삭제 버튼 보이기 ===================== */
+const DEL_W = 80; let openRow = null, swiped = false;
+const slide = (inner, x) => { inner.style.transform = x ? `translateX(${x}px)` : ''; };
+function closeRow() { if (openRow) { slide(openRow, 0); openRow = null; } }
+document.addEventListener('pointerdown', (e) => {
+  const inner = e.target.closest('.rowin');
+  if (openRow && openRow !== inner && !e.target.closest('.rowdel')) closeRow();
+  if (!inner || e.target.closest('.grip')) return;
+  const sx = e.clientX, sy = e.clientY, base = openRow === inner ? -DEL_W : 0; let mode = '';
+  const move = (ev) => {
+    const dx = ev.clientX - sx, dy = ev.clientY - sy;
+    if (!mode) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; mode = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; if (mode === 'x') inner.classList.add('drag'); }
+    if (mode === 'x') slide(inner, Math.max(-DEL_W, Math.min(0, base + dx)));
+  };
+  const end = (ev) => {
+    document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', end); document.removeEventListener('pointercancel', end);
+    inner.classList.remove('drag');
+    if (mode !== 'x') return;
+    swiped = true; setTimeout(() => (swiped = false), 0);
+    const x = Math.max(-DEL_W, Math.min(0, base + (ev.clientX - sx)));
+    if (x < -DEL_W / 2) { if (openRow && openRow !== inner) slide(openRow, 0); slide(inner, -DEL_W); openRow = inner; }
+    else { slide(inner, 0); if (openRow === inner) openRow = null; }
+  };
+  document.addEventListener('pointermove', move); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+});
+document.addEventListener('click', (e) => { // 스와이프 직후의 클릭 무시, 열린 행을 누르면 닫기
+  if (swiped) { e.stopPropagation(); e.preventDefault(); return; }
+  if (openRow && !e.target.closest('.rowdel')) { if (e.target.closest('.rowin')) { e.stopPropagation(); e.preventDefault(); } closeRow(); }
+}, true);
 
 /* ===================== 드래그로 순서 바꾸기 ===================== */
 document.addEventListener('pointerdown', (e) => {
