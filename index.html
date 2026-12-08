@@ -125,6 +125,14 @@ input:focus,select:focus{border-color:var(--accent)}
 .catrow:first-of-type{border-top:0}
 .catrow button{min-width:44px;min-height:44px;color:var(--exp);font-size:14px}
 
+/* 색 팔레트 */
+.palette{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;padding:8px 0}
+.sw{background-clip:padding-box;aspect-ratio:1;min-height:44px;border-radius:50%;border:2px solid transparent;box-shadow:inset 0 0 0 2px var(--card)}
+.sw[aria-pressed="true"]{border-color:var(--text)}
+.sw.auto{background:var(--fill);font-size:12px;color:var(--sub)}
+.colorbtn{width:44px;height:44px;display:flex;align-items:center;justify-content:center;margin-left:-8px}
+.colorbtn i{width:22px;height:22px;border-radius:50%;display:block}
+.catrow .colorbtn{color:inherit}
 /* 탭바 */
 #tabs{display:grid;grid-template-columns:repeat(4,1fr);background:var(--bar-bg);border-top:1px solid var(--line);
   -webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);
@@ -195,7 +203,9 @@ function normItem(x) {
 }
 function normCat(x) {
   if (!x || typeof x.id !== 'string' || !x.id || typeof x.name !== 'string' || !['income', 'expense'].includes(x.type)) return null;
-  return { id: x.id, name: x.name, type: x.type, updated: Number(x.updated) || 0, deleted: !!x.deleted };
+  const o = { id: x.id, name: x.name, type: x.type, updated: Number(x.updated) || 0, deleted: !!x.deleted };
+  if (/^#[0-9a-f]{6}$/i.test(x.color || '')) o.color = x.color.toLowerCase(); // 선택 필드: 카테고리 색
+  return o;
 }
 function normData(d) {
   const items = (d && Array.isArray(d.items) ? d.items : []).map(normItem).filter(Boolean);
@@ -231,7 +241,8 @@ const isOther = (id) => { const c = catById(id); return !!c && c.name.startsWith
 const itemCatName = (i) => (isOther(i.cat) && i.catText) || catName(i.cat);
 const catName = (id) => (catById(id) ? catById(id).name : '기타');
 const PALETTE = ['#e5484d', '#f59e0b', '#3b82f6', '#8b5cf6', '#10b981', '#ec4899', '#14b8a6', '#64748b', '#f97316', '#84cc16', '#06b6d4', '#a855f7'];
-const catColor = (id) => { const i = data.cats.findIndex((c) => c.id === id); return PALETTE[(i < 0 ? 7 : i) % PALETTE.length]; };
+const COLORS = ['#e5484d', '#f97316', '#f59e0b', '#eab308', '#84cc16', '#10b981', '#14b8a6', '#06b6d4', '#3b82f6', '#6366f1', '#8b5cf6', '#a855f7', '#ec4899', '#f43f5e', '#92400e', '#64748b', '#334155', '#9ca3af'];
+const catColor = (id) => { const i = data.cats.findIndex((c) => c.id === id); return (i >= 0 && data.cats[i].color) || PALETTE[(i < 0 ? 7 : i) % PALETTE.length]; };
 
 /* ===================== GitHub 설정 / 동기화 ===================== */
 function getGh() { try { return JSON.parse(localStorage.getItem(LS_GH)) || {}; } catch (e) { return {}; } }
@@ -541,7 +552,7 @@ function viewSummary() {
 /* ===================== 설정 ===================== */
 function viewSettings() {
   const g = getGh();
-  const catList = (type) => liveCats(type).map((c) => `<div class="catrow"><span>${esc(c.name)}</span><button data-delcat="${esc(c.id)}" aria-label="${esc(c.name)} 삭제">삭제</button></div>`).join('') || '<div class="hint">없음</div>';
+  const catList = (type) => liveCats(type).map((c) => `<div class="catrow"><button class="colorbtn" data-color="${esc(c.id)}" aria-label="${esc(c.name)} 색 바꾸기"><i style="background:${catColor(c.id)}"></i></button><span style="flex:1">${esc(c.name)}</span><button data-delcat="${esc(c.id)}" aria-label="${esc(c.name)} 삭제">삭제</button></div>`).join('') || '<div class="hint">없음</div>';
   return `
     <div class="card"><h2>GitHub 연결</h2>
       <label class="f" for="gRepo" style="margin-top:0">저장소 (아이디/저장소명)</label>
@@ -562,6 +573,7 @@ function viewSettings() {
     <div class="card"><h2>카테고리 추가</h2>
       <div class="seg" role="group"><button class="exp" data-newtype="expense" aria-pressed="${newCatType === 'expense'}">지출</button><button class="inc" data-newtype="income" aria-pressed="${newCatType === 'income'}">수입</button></div>
       <input id="cName" type="text" maxlength="20" autocomplete="off" enterkeyhint="done" placeholder="카테고리 이름">
+      <div class="palette" id="newPal" style="margin-top:10px">${swatches(newCatColor)}</div>
       <button class="btn sm" data-act="cat-add">추가</button>
     </div>
     <div class="card"><h2>데이터</h2>
@@ -571,13 +583,29 @@ function viewSettings() {
       <p class="hint">삭제한 항목은 동기화를 위해 삭제 표시로 보관됩니다. 내역 ${liveItems().length}건.</p>
     </div>`;
 }
-let newCatType = 'expense';
+let newCatType = 'expense', newCatColor = '';
+const swatches = (sel) => `<button class="sw auto" data-pick="" aria-pressed="${!sel}" aria-label="자동">자동</button>` + COLORS.map((c) => `<button class="sw" data-pick="${c}" aria-pressed="${c === sel}" aria-label="${c}" style="background:${c}"></button>`).join('');
+function openColor(id) {
+  const c = catById(id); if (!c) return;
+  const scrim = document.createElement('div');
+  scrim.className = 'scrim';
+  const draw = () => { scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="색 선택"><div class="top"><b>${esc(c.name)} 색</b><button data-close>닫기</button></div><div class="palette">${swatches(c.color || '')}</div><p class="hint">'자동'은 기본 색을 씁니다.</p></div>`; };
+  draw(); document.body.appendChild(scrim);
+  const close = () => { scrim.remove(); const y = $('#view').scrollTop; render(); $('#view').scrollTop = y; };
+  scrim.addEventListener('click', (e) => {
+    if (e.target === scrim || e.target.closest('[data-close]')) return close();
+    const b = e.target.closest('[data-pick]'); if (!b) return;
+    if (b.dataset.pick) c.color = b.dataset.pick; else delete c.color;
+    c.updated = Date.now(); changed(); close();
+  });
+}
 
 function addCat() {
   const name = ($('#cName').value || '').trim();
   if (!name) return toast('이름을 입력하세요');
   if (liveCats(newCatType).some((c) => c.name === name)) return toast('이미 있는 카테고리입니다');
-  data.cats.push({ id: newId(), name, type: newCatType, updated: Date.now(), deleted: false });
+  data.cats.push({ id: newId(), name, type: newCatType, updated: Date.now(), deleted: false, ...(newCatColor ? { color: newCatColor } : {}) });
+  newCatColor = '';
   changed(); render(); toast('추가했습니다');
 }
 function addPay() {
@@ -623,7 +651,7 @@ async function importJson(file) {
 
 /* ===================== 이벤트 ===================== */
 document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-tab],[data-act],[data-edit],[data-sumtype],[data-delcat],[data-delpay],[data-newtype],[data-ym],[data-wk],[data-period]');
+  const el = e.target.closest('[data-tab],[data-act],[data-edit],[data-sumtype],[data-delcat],[data-color],[data-pick],[data-delpay],[data-newtype],[data-ym],[data-wk],[data-period]');
   if (!el) return;
   const d = el.dataset;
   if (d.tab) { state.tab = d.tab; render(); $('#view').scrollTop = 0; }
@@ -641,6 +669,8 @@ document.addEventListener('click', (e) => {
     if (state.period === 'week') state.wk = shiftDay(state.wk, n * 7); else state.ym = shiftYm(state.ym, n);
     render();
   }
+  else if (d.color) openColor(d.color);
+  else if (d.pick !== undefined) { if (el.closest('#newPal')) { newCatColor = d.pick; $('#newPal').innerHTML = swatches(newCatColor); } }
   else if (d.delcat) delCat(d.delcat);
   else if (d.delpay) delPay(d.delpay);
   else if (d.act === 'pay-add') addPay();
