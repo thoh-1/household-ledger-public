@@ -125,6 +125,9 @@ input:focus,select:focus{border-color:var(--accent)}
 .catrow:first-of-type{border-top:0}
 .catrow button{min-width:44px;min-height:44px;color:var(--exp);font-size:14px}
 
+/* 순서 바꾸기 */
+.grip{min-width:44px;min-height:44px;color:var(--sub)!important;font-size:22px!important;touch-action:none;cursor:grab;margin-left:-10px}
+.catrow.dragging{background:var(--fill);box-shadow:0 4px 14px rgba(0,0,0,.25);border-radius:10px;position:relative;z-index:2}
 /* 색 팔레트 */
 .palette{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;padding:8px 0}
 .sw{background-clip:padding-box;aspect-ratio:1;min-height:44px;border-radius:50%;border:2px solid transparent;box-shadow:inset 0 0 0 2px var(--card)}
@@ -189,7 +192,9 @@ function defaultPays() { return DEFAULT_PAY.map((n, i) => ({ id: 'def-p' + i, na
 const newId = () => 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); // 추가한 순서대로 정렬되는 id
 function normPay(x) {
   if (!x || typeof x.id !== 'string' || !x.id || typeof x.name !== 'string') return null;
-  return { id: x.id, name: x.name, updated: Number(x.updated) || 0, deleted: !!x.deleted };
+  const o = { id: x.id, name: x.name, updated: Number(x.updated) || 0, deleted: !!x.deleted };
+  if (Number.isFinite(x.order)) o.order = x.order; // 선택 필드: 표시 순서
+  return o;
 }
 function normItem(x) {
   if (!x || typeof x.id !== 'string' || !x.id) return null;
@@ -204,6 +209,7 @@ function normItem(x) {
 function normCat(x) {
   if (!x || typeof x.id !== 'string' || !x.id || typeof x.name !== 'string' || !['income', 'expense'].includes(x.type)) return null;
   const o = { id: x.id, name: x.name, type: x.type, updated: Number(x.updated) || 0, deleted: !!x.deleted };
+  if (Number.isFinite(x.order)) o.order = x.order; // 선택 필드: 표시 순서
   if (/^#[0-9a-f]{6}$/i.test(x.color || '')) o.color = x.color.toLowerCase(); // 선택 필드: 카테고리 색
   return o;
 }
@@ -231,9 +237,11 @@ function persist() { try { localStorage.setItem(LS_DATA, JSON.stringify(data)); 
 function changed() { rev++; persist(); scheduleSync(1500); }
 
 const liveItems = () => data.items.filter((i) => !i.deleted);
-const liveCats = (type) => data.cats.filter((c) => !c.deleted && (!type || c.type === type));
+const ordered = (arr) => arr.map((x, i) => [x.order ?? i, i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((t) => t[2]); // order가 없으면 기존 순서
+const nextOrder = (arr) => (arr.length ? Math.max(...arr.map((x) => x.order ?? data.cats.concat(data.pays).indexOf(x))) + 1 : 0);
+const liveCats = (type) => ordered(data.cats.filter((c) => !c.deleted && (!type || c.type === type)));
 const catById = (id) => data.cats.find((c) => c.id === id);
-const livePays = () => data.pays.filter((p) => !p.deleted);
+const livePays = () => ordered(data.pays.filter((p) => !p.deleted));
 const payById = (id) => data.pays.find((p) => p.id === id) || data.pays.find((p) => p.name === id); // 예전 데이터는 이름으로 저장됨
 const payName = (id) => (payById(id) ? payById(id).name : id);
 const defaultPay = (type) => { const p = livePays().find((x) => x.id === (type === 'income' ? 'def-p2' : 'def-p0')); return p ? p.id : ''; };
@@ -552,7 +560,8 @@ function viewSummary() {
 /* ===================== 설정 ===================== */
 function viewSettings() {
   const g = getGh();
-  const catList = (type) => liveCats(type).map((c) => `<div class="catrow"><button class="colorbtn" data-color="${esc(c.id)}" aria-label="${esc(c.name)} 색 바꾸기"><i style="background:${catColor(c.id)}"></i></button><span style="flex:1">${esc(c.name)}</span><button data-delcat="${esc(c.id)}" aria-label="${esc(c.name)} 삭제">삭제</button></div>`).join('') || '<div class="hint">없음</div>';
+  const grip = '<button class="grip" aria-label="순서 바꾸기" title="끌어서 순서 바꾸기">≡</button>';
+  const catList = (type) => '<div class="sortlist" data-kind="cat">' + liveCats(type).map((c) => `<div class="catrow" data-rid="${esc(c.id)}">${grip}<button class="colorbtn" data-color="${esc(c.id)}" aria-label="${esc(c.name)} 색 바꾸기"><i style="background:${catColor(c.id)}"></i></button><span style="flex:1">${esc(c.name)}</span><button data-delcat="${esc(c.id)}" aria-label="${esc(c.name)} 삭제">삭제</button></div>`).join('') + '</div>';
   return `
     <div class="card"><h2>GitHub 연결</h2>
       <label class="f" for="gRepo" style="margin-top:0">저장소 (아이디/저장소명)</label>
@@ -564,7 +573,7 @@ function viewSettings() {
       ${connected() ? '<button class="btn sm sec" data-act="sync">지금 동기화</button><button class="btn danger" data-act="gh-off">연결 해제</button>' : ''}
       <p id="syncStatus" class="status" role="status"></p>
     </div>
-    <div class="card"><h2>결제 방식</h2>${livePays().map((p) => `<div class="catrow"><span>${esc(p.name)}</span><button data-delpay="${esc(p.id)}" aria-label="${esc(p.name)} 삭제">삭제</button></div>`).join('') || '<div class="hint">없음</div>'}
+    <div class="card"><h2>결제 방식</h2><div class="sortlist" data-kind="pay">${livePays().map((p) => `<div class="catrow" data-rid="${esc(p.id)}">${grip}<span style="flex:1">${esc(p.name)}</span><button data-delpay="${esc(p.id)}" aria-label="${esc(p.name)} 삭제">삭제</button></div>`).join('')}</div>
       <input id="pName" type="text" maxlength="20" autocomplete="off" enterkeyhint="done" placeholder="새 결제 방식 이름" style="margin-top:10px">
       <button class="btn sm" data-act="pay-add">추가</button>
     </div>
@@ -604,7 +613,7 @@ function addCat() {
   const name = ($('#cName').value || '').trim();
   if (!name) return toast('이름을 입력하세요');
   if (liveCats(newCatType).some((c) => c.name === name)) return toast('이미 있는 카테고리입니다');
-  data.cats.push({ id: newId(), name, type: newCatType, updated: Date.now(), deleted: false, ...(newCatColor ? { color: newCatColor } : {}) });
+  data.cats.push({ id: newId(), name, type: newCatType, order: nextOrder(liveCats(newCatType)), updated: Date.now(), deleted: false, ...(newCatColor ? { color: newCatColor } : {}) });
   newCatColor = '';
   changed(); render(); toast('추가했습니다');
 }
@@ -612,7 +621,7 @@ function addPay() {
   const name = ($('#pName').value || '').trim();
   if (!name) return toast('이름을 입력하세요');
   if (livePays().some((p) => p.name === name)) return toast('이미 있는 결제 방식입니다');
-  data.pays.push({ id: newId(), name, updated: Date.now(), deleted: false });
+  data.pays.push({ id: newId(), name, order: nextOrder(livePays()), updated: Date.now(), deleted: false });
   changed(); render(); toast('추가했습니다');
 }
 function delPay(id) {
@@ -648,6 +657,35 @@ async function importJson(file) {
     data = mergeData(data, inc); changed(); render(); toast('가져왔습니다');
   } catch (e) { toast('올바른 가계부 JSON 파일이 아닙니다'); }
 }
+
+/* ===================== 드래그로 순서 바꾸기 ===================== */
+document.addEventListener('pointerdown', (e) => {
+  const g = e.target.closest('.grip'); if (!g) return;
+  const row = g.closest('.catrow'), list = row.parentElement; e.preventDefault();
+  row.classList.add('dragging');
+  const move = (ev) => {
+    for (const sib of [...list.children]) {
+      if (sib === row) continue;
+      const r = sib.getBoundingClientRect(), mid = r.top + r.height / 2;
+      const rows = [...list.children], after = rows.indexOf(sib) > rows.indexOf(row);
+      if (after && ev.clientY > mid) list.insertBefore(row, sib.nextSibling);
+      else if (!after && ev.clientY < mid) list.insertBefore(row, sib);
+    }
+    const v = $('#view'), vr = v.getBoundingClientRect(); // 가장자리에서 자동 스크롤
+    if (ev.clientY < vr.top + 40) v.scrollTop -= 12; else if (ev.clientY > vr.bottom - 40) v.scrollTop += 12;
+  };
+  const end = () => {
+    document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', end); document.removeEventListener('pointercancel', end);
+    row.classList.remove('dragging');
+    const arr = list.dataset.kind === 'cat' ? data.cats : data.pays, now = Date.now(); let any = false;
+    [...list.children].forEach((r, idx) => {
+      const o = arr.find((x) => x.id === r.dataset.rid);
+      if (o && o.order !== idx) { o.order = idx; o.updated = now; any = true; }
+    });
+    if (any) changed();
+  };
+  document.addEventListener('pointermove', move); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+});
 
 /* ===================== 이벤트 ===================== */
 document.addEventListener('click', (e) => {
