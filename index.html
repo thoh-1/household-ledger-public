@@ -266,7 +266,13 @@ const catById = (id) => data.cats.find((c) => c.id === id);
 const livePays = () => ordered(data.pays.filter((p) => !p.deleted));
 const payById = (id) => data.pays.find((p) => p.id === id) || data.pays.find((p) => p.name === id); // 예전 데이터는 이름으로 저장됨
 const payName = (id) => (payById(id) ? payById(id).name : id);
-const defaultPay = (type) => { if (type === 'income') return ''; const p = livePays().find((x) => x.id === (type === 'income' ? 'def-p2' : 'def-p0')); return p ? p.id : ''; };
+const liveCards = () => livePays().filter((p) => p.card);
+const defaultPay = (type) => {
+  if (type === 'income') return '';
+  const cards = liveCards();
+  if (cards.length) { let last = ''; try { last = localStorage.getItem('ledger.lastCard') || ''; } catch (e) {} return (cards.find((c) => c.id === last) || cards[0]).id; }
+  const p = livePays().find((x) => x.id === 'def-p0'); return p ? p.id : '';
+};
 const isOther = (id) => { const c = catById(id); return !!c && c.name.startsWith('기타'); };
 const itemCatName = (i) => (isOther(i.cat) && i.catText) || catName(i.cat);
 const catName = (id) => (catById(id) ? catById(id).name : '기타');
@@ -437,14 +443,22 @@ function mountForm(el, item, { onSave, onDelete }) {
               catText: item ? item.catText || '' : '', noPerf: !!(item && item.noPerf), pay: item ? (item.pay && payById(item.pay) ? payById(item.pay).id : item.pay || '') : defaultPay('expense') };
   const otherDefault = () => (catById(f.cat) ? catById(f.cat).name : '기타');
   const fmtAmt = (a) => (a === '' || a == null ? '' : Number(a).toLocaleString('ko-KR'));
-  const payList = () => { const l = livePays(); const cur = payById(f.pay); return cur && cur.deleted ? [...l, cur] : l; };
+  const payList = () => { const l = livePays(); const cur = payById(f.pay); return cur && !l.includes(cur) ? [...l, cur] : l; };
   function draw() {
     let cats = liveCats(f.type);
     if (item && item.type === f.type && catById(item.cat) && catById(item.cat).deleted) cats = [...cats, catById(item.cat)];
     if (!cats.some((c) => c.id === f.cat)) { f.cat = cats[0] ? cats[0].id : null; f.catText = ''; }
     if (isOther(f.cat) && !f.catText) f.catText = otherDefault();
     const isCard = f.type === 'expense' && !!(payById(f.pay) && payById(f.pay).card);
-    const payBlock = f.type === 'income' ? '' : `<label class="f">결제 방식</label><div class="chips">${payList().map((p) => `<button class="chip" data-pay="${esc(p.id)}" aria-pressed="${p.id === f.pay}">${esc(p.name)}</button>`).join('') || '<span class="hint">설정에서 결제 방식을 추가하세요.</span>'}</div>` + (isCard ? `<label class="chk"><input type="checkbox" id="fNoPerf" ${f.noPerf ? 'checked' : ''}><span>카드 실적에서 제외 (실적 인정 안 됨)</span></label>` : '');
+    const all = payList(), cards = all.filter((x) => x.card), grouped = cards.length > 0;
+    // 카드가 등록되어 있으면 '카드' 칩 하나로 묶고, 누르면 그중에서 고른다 (기본 '카드' 항목은 이 칩으로 대체)
+    const others = all.filter((x) => !x.card && !(grouped && x.id === 'def-p0' && x.id !== f.pay));
+    const chip = (x) => `<button class="chip" data-pay="${esc(x.id)}" aria-pressed="${x.id === f.pay}">${esc(x.name)}</button>`;
+    const payBlock = f.type === 'income' ? '' : `<label class="f">결제 방식</label><div class="chips">` +
+      (grouped ? `<button class="chip" data-paygroup aria-pressed="${isCard}">카드</button>` : '') +
+      (others.map(chip).join('') || (grouped ? '' : '<span class="hint">설정에서 결제 방식을 추가하세요.</span>')) + '</div>' +
+      (grouped && isCard ? `<label class="f">어떤 카드?</label><div class="chips">${cards.map(chip).join('')}</div>` : '') +
+      (isCard ? `<label class="chk"><input type="checkbox" id="fNoPerf" ${f.noPerf ? 'checked' : ''}><span>카드 실적에서 제외 (실적 인정 안 됨)</span></label>` : '');
     el.innerHTML = `
       <div class="card">
         <div class="seg" role="group" aria-label="구분">
@@ -470,6 +484,7 @@ function mountForm(el, item, { onSave, onDelete }) {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.type) { f.type = b.dataset.type; f.catText = ''; if (!item) f.pay = defaultPay(f.type); draw(); }
     else if (b.dataset.cat) { f.cat = b.dataset.cat; f.catText = ''; draw(); }
+    else if ('paygroup' in b.dataset) { const on = !!(payById(f.pay) && payById(f.pay).card); f.pay = on ? '' : defaultPay('expense'); f.noPerf = false; draw(); }
     else if (b.dataset.pay) { f.pay = f.pay === b.dataset.pay ? '' : b.dataset.pay; f.noPerf = false; draw(); }
     else if ('save' in b.dataset) save();
     else if ('del' in b.dataset) { if (confirm('이 내역을 삭제할까요?')) onDelete(); }
@@ -492,6 +507,7 @@ function mountForm(el, item, { onSave, onDelete }) {
     const rec = { type: f.type, amount, cat: f.cat, date: f.date, memo: f.memo.trim(), updated: now, deleted: false };
     if (isOther(f.cat)) rec.catText = f.catText.trim() || otherDefault();
     if (f.pay && f.type === 'expense') rec.pay = f.pay;
+    if (rec.pay && payById(rec.pay) && payById(rec.pay).card) { try { localStorage.setItem('ledger.lastCard', payById(rec.pay).id); } catch (e) {} }
     if (rec.pay && f.type === 'expense' && f.noPerf && payById(rec.pay) && payById(rec.pay).card) rec.noPerf = true;
     if (item) { delete item.catText; delete item.pay; delete item.noPerf; Object.assign(item, rec); }
     else data.items.push({ id: uid(), ...rec });
