@@ -129,6 +129,20 @@ input:focus,select:focus{border-color:var(--accent)}
 .catrow:first-of-type{border-top:0}
 .catrow button{min-width:44px;min-height:44px;color:var(--exp);font-size:14px}
 
+/* 카드 한도·실적 */
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:10px;font-size:15px}
+.chk input{width:22px;height:22px;accent-color:var(--accent);flex:none}
+.rowname{flex:1;display:flex!important;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;color:var(--text)!important;font-size:16px!important;min-width:0!important}
+.rowname small{color:var(--sub);font-size:12px;font-weight:400}
+.cardstat{padding:10px 0;border-top:1px solid var(--line)}
+.cardstat:first-of-type{border-top:0;padding-top:0}
+.cs-r{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px;margin:4px 0}
+.cs-r span:last-child{font-weight:600}
+.cs-r .ok{color:var(--accent)}
+.cardstat .hint{margin:4px 0 0}
+.meter{height:8px;background:var(--fill);border-radius:4px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--accent);border-radius:4px}
+.meter.warn i{background:var(--exp)}
 /* 순서 바꾸기 */
 .grip{min-width:44px;min-height:44px;color:var(--sub)!important;font-size:22px!important;touch-action:none;cursor:grab;margin-left:-10px}
 .catrow.dragging{background:var(--fill);box-shadow:0 4px 14px rgba(0,0,0,.25);border-radius:10px;position:relative;z-index:2}
@@ -198,6 +212,9 @@ function normPay(x) {
   if (!x || typeof x.id !== 'string' || !x.id || typeof x.name !== 'string') return null;
   const o = { id: x.id, name: x.name, updated: Number(x.updated) || 0, deleted: !!x.deleted };
   if (Number.isFinite(x.order)) o.order = x.order; // 선택 필드: 표시 순서
+  if (x.card === true) o.card = true;               // 선택 필드: 카드 여부(한도·실적 관리)
+  if (Number(x.limit) > 0) o.limit = Math.round(Number(x.limit));   // 월 한도
+  if (Number(x.target) > 0) o.target = Math.round(Number(x.target)); // 월 실적 기준
   return o;
 }
 function normItem(x) {
@@ -208,6 +225,7 @@ function normItem(x) {
               memo: String(x.memo ?? ''), updated: Number(x.updated) || 0, deleted: !!x.deleted };
   if (x.catText) o.catText = String(x.catText); // 선택 필드: 카테고리 '기타' 직접 입력
   if (x.pay) o.pay = String(x.pay);              // 선택 필드: 결제 방식
+  if (x.noPerf === true) o.noPerf = true;        // 선택 필드: 카드 실적 제외
   return o;
 }
 function normCat(x) {
@@ -403,11 +421,20 @@ function refreshAfterSync() { // 입력 중인 화면은 건드리지 않음
   const y = $('#view').scrollTop; render(); $('#view').scrollTop = y;
 }
 
+function fmtMoneyInput(t) { // 천 단위 콤마 자동 (커서 위치 유지), 숫자 또는 '' 반환
+  const before = t.value.slice(0, t.selectionStart).replace(/\D/g, '').length;
+  const digits = t.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 12);
+  const n = digits === '' ? '' : Number(digits);
+  t.value = n === '' ? '' : n.toLocaleString('ko-KR');
+  let pos = 0, seen = 0; while (pos < t.value.length && seen < before) { if (/\d/.test(t.value[pos])) seen++; pos++; }
+  t.setSelectionRange(pos, pos);
+  return n;
+}
 /* ===================== 입력 폼 (입력 탭 + 수정 시트 공용) ===================== */
 function mountForm(el, item, { onSave, onDelete }) {
   const f = { type: item ? item.type : 'expense', amount: item ? item.amount : '', cat: item ? item.cat : null,
               date: item ? item.date : todayStr(), memo: item ? item.memo : '',
-              catText: item ? item.catText || '' : '', pay: item ? (item.pay && payById(item.pay) ? payById(item.pay).id : item.pay || '') : defaultPay('expense') };
+              catText: item ? item.catText || '' : '', noPerf: !!(item && item.noPerf), pay: item ? (item.pay && payById(item.pay) ? payById(item.pay).id : item.pay || '') : defaultPay('expense') };
   const otherDefault = () => (catById(f.cat) ? catById(f.cat).name : '기타');
   const fmtAmt = (a) => (a === '' || a == null ? '' : Number(a).toLocaleString('ko-KR'));
   const payList = () => { const l = livePays(); const cur = payById(f.pay); return cur && cur.deleted ? [...l, cur] : l; };
@@ -416,7 +443,8 @@ function mountForm(el, item, { onSave, onDelete }) {
     if (item && item.type === f.type && catById(item.cat) && catById(item.cat).deleted) cats = [...cats, catById(item.cat)];
     if (!cats.some((c) => c.id === f.cat)) { f.cat = cats[0] ? cats[0].id : null; f.catText = ''; }
     if (isOther(f.cat) && !f.catText) f.catText = otherDefault();
-    const payBlock = f.type === 'income' ? '' : `<label class="f">결제 방식</label><div class="chips">${payList().map((p) => `<button class="chip" data-pay="${esc(p.id)}" aria-pressed="${p.id === f.pay}">${esc(p.name)}</button>`).join('') || '<span class="hint">설정에서 결제 방식을 추가하세요.</span>'}</div>`;
+    const isCard = f.type === 'expense' && !!(payById(f.pay) && payById(f.pay).card);
+    const payBlock = f.type === 'income' ? '' : `<label class="f">결제 방식</label><div class="chips">${payList().map((p) => `<button class="chip" data-pay="${esc(p.id)}" aria-pressed="${p.id === f.pay}">${esc(p.name)}</button>`).join('') || '<span class="hint">설정에서 결제 방식을 추가하세요.</span>'}</div>` + (isCard ? `<label class="chk"><input type="checkbox" id="fNoPerf" ${f.noPerf ? 'checked' : ''}><span>카드 실적에서 제외 (실적 인정 안 됨)</span></label>` : '');
     el.innerHTML = `
       <div class="card">
         <div class="seg" role="group" aria-label="구분">
@@ -442,22 +470,17 @@ function mountForm(el, item, { onSave, onDelete }) {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.type) { f.type = b.dataset.type; f.catText = ''; if (!item) f.pay = defaultPay(f.type); draw(); }
     else if (b.dataset.cat) { f.cat = b.dataset.cat; f.catText = ''; draw(); }
-    else if (b.dataset.pay) { f.pay = f.pay === b.dataset.pay ? '' : b.dataset.pay; draw(); }
+    else if (b.dataset.pay) { f.pay = f.pay === b.dataset.pay ? '' : b.dataset.pay; f.noPerf = false; draw(); }
     else if ('save' in b.dataset) save();
     else if ('del' in b.dataset) { if (confirm('이 내역을 삭제할까요?')) onDelete(); }
   };
   el.oninput = (e) => {
     const t = e.target;
-    if (t.id === 'fAmt') { // 천 단위 콤마 자동 (커서 위치 유지)
-      const before = t.value.slice(0, t.selectionStart).replace(/\D/g, '').length;
-      const digits = t.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 12);
-      f.amount = digits === '' ? '' : Number(digits);
-      t.value = fmtAmt(f.amount);
-      let pos = 0, seen = 0; while (pos < t.value.length && seen < before) { if (/\d/.test(t.value[pos])) seen++; pos++; }
-      t.setSelectionRange(pos, pos);
-    } else if (t.id === 'fDate') f.date = t.value;
+    if (t.id === 'fAmt') f.amount = fmtMoneyInput(t);
+    else if (t.id === 'fDate') f.date = t.value;
     else if (t.id === 'fMemo') f.memo = t.value;
     else if (t.id === 'fCat') f.catText = t.value;
+    else if (t.id === 'fNoPerf') f.noPerf = t.checked;
   };
   el.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.target.blur(); } };
   function save() {
@@ -469,10 +492,11 @@ function mountForm(el, item, { onSave, onDelete }) {
     const rec = { type: f.type, amount, cat: f.cat, date: f.date, memo: f.memo.trim(), updated: now, deleted: false };
     if (isOther(f.cat)) rec.catText = f.catText.trim() || otherDefault();
     if (f.pay && f.type === 'expense') rec.pay = f.pay;
-    if (item) { delete item.catText; delete item.pay; Object.assign(item, rec); }
+    if (rec.pay && f.type === 'expense' && f.noPerf && payById(rec.pay) && payById(rec.pay).card) rec.noPerf = true;
+    if (item) { delete item.catText; delete item.pay; delete item.noPerf; Object.assign(item, rec); }
     else data.items.push({ id: uid(), ...rec });
     changed();
-    if (!item) { f.amount = ''; f.memo = ''; f.catText = ''; draw(); toast('저장했습니다'); }
+    if (!item) { f.amount = ''; f.memo = ''; f.catText = ''; f.noPerf = false; draw(); toast('저장했습니다'); }
     onSave();
   }
   return { focusAmount: () => $('#fAmt', el)?.focus() };
@@ -508,7 +532,7 @@ function viewList() {
   for (const [date, arr] of groups) {
     const t = totals(arr);
     html += `<section class="day"><div class="dayh"><span>${dayLabel(date)}</span><span class="num">${t.inc ? `<span class="inc">+${won(t.inc)}</span> ` : ''}${t.exp ? `<span class="exp">−${won(t.exp)}</span>` : ''}</span></div><div class="list">` +
-      arr.map((i) => `<div class="irow"><div class="rowin"><button class="item" data-edit="${esc(i.id)}"><span class="swatch" style="background:${catColor(i.cat)}"></span><span class="mid"><span class="t">${esc(itemCatName(i))}</span>${i.memo || i.pay ? `<span class="m">${esc([i.pay && i.type === 'expense' && payName(i.pay), i.memo].filter(Boolean).join(' · '))}</span>` : ''}</span><span class="a num ${i.type === 'income' ? 'inc' : 'exp'}">${i.type === 'income' ? '+' : '−'}${won(i.amount)}</span></button></div><button class="rowdel" data-delitem="${esc(i.id)}" aria-label="삭제">삭제</button></div>`).join('') +
+      arr.map((i) => `<div class="irow"><div class="rowin"><button class="item" data-edit="${esc(i.id)}"><span class="swatch" style="background:${catColor(i.cat)}"></span><span class="mid"><span class="t">${esc(itemCatName(i))}</span>${i.memo || i.pay ? `<span class="m">${esc([i.pay && i.type === 'expense' && payName(i.pay), i.noPerf && '실적 제외', i.memo].filter(Boolean).join(' · '))}</span>` : ''}</span><span class="a num ${i.type === 'income' ? 'inc' : 'exp'}">${i.type === 'income' ? '+' : '−'}${won(i.amount)}</span></button></div><button class="rowdel" data-delitem="${esc(i.id)}" aria-label="삭제">삭제</button></div>`).join('') +
       '</div></section>';
   }
   return html;
@@ -545,6 +569,23 @@ function barChart() {
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${w ? '최근 6주' : '최근 6개월'} 수입과 지출"><line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="var(--line)"/><text x="0" y="10">최대 ${man(max)}원</text>${g}</svg>
     <div class="key"><span><i style="background:var(--inc)"></i>수입</span><span><i style="background:var(--exp)"></i>지출</span></div>`;
 }
+function cardSection() {
+  const cards = livePays().filter((p) => p.card);
+  if (!cards.length) return '<div class="card"><h2>카드 한도·실적</h2><p class="hint" style="margin:0">설정 → 결제 방식에서 카드를 추가하면 한도와 실적을 볼 수 있어요.</p></div>';
+  const m = state.period === 'week' ? state.wk.slice(0, 7) : state.ym;
+  const exp = monthItems(m).filter((i) => i.type === 'expense');
+  const meter = (v, max, warn) => `<div class="meter ${warn ? 'warn' : ''}"><i style="width:${Math.min(100, max ? (v / max) * 100 : 0)}%"></i></div>`;
+  return `<div class="card"><h2>카드 한도·실적 (${ymLabel(m)}${state.period === 'week' ? ' 전체' : ''})</h2>` + cards.map((c) => {
+    const mine = exp.filter((i) => i.pay && payById(i.pay) && payById(i.pay).id === c.id);
+    const used = mine.reduce((a, i) => a + i.amount, 0), excl = mine.filter((i) => i.noPerf).reduce((a, i) => a + i.amount, 0), perf = used - excl;
+    let h = `<div class="cardstat"><div class="cs-r"><b>${esc(c.name)}</b><span class="num">사용 ${won(used)}</span></div>`;
+    if (c.limit) h += `<div class="cs-r"><span>한도 ${won(c.limit)}</span><span class="num ${used > c.limit ? 'exp' : ''}">${used > c.limit ? '초과 ' + won(used - c.limit) : '남음 ' + won(c.limit - used)}</span></div>` + meter(used, c.limit, used >= c.limit * 0.9);
+    if (c.target) h += `<div class="cs-r"><span>실적 ${won(perf)} / ${won(c.target)}</span><span class="num ${perf >= c.target ? 'ok' : ''}">${perf >= c.target ? '달성 ✓' : '부족 ' + won(c.target - perf)}</span></div>` + meter(perf, c.target, false);
+    if (excl) h += `<div class="hint">실적 제외 ${won(excl)}</div>`;
+    if (!c.limit && !c.target) h += '<div class="hint">설정에서 한도나 실적 기준을 입력하세요.</div>';
+    return h + '</div>';
+  }).join('') + '</div>';
+}
 function viewSummary() {
   const items = periodItems(), t = totals(items), wk = state.period === 'week';
   const type = state.sumType, byCat = new Map();
@@ -559,6 +600,7 @@ function viewSummary() {
         entries.map((e) => `<div class="legend"><span class="swatch" style="background:${e.color}"></span><span class="n">${esc(e.name)}</span><span class="p num">${(e.sum / total * 100).toFixed(1)}%</span><span class="v num">${won(e.sum)}</span></div>`).join('')
         : '<div class="empty" style="padding:24px 0">이 ' + (wk ? '주' : '달') + '의 ' + (type === 'income' ? '수입' : '지출') + ' 내역이 없습니다.</div>'}
     </div>
+    ${cardSection()}
     <div class="card bars"><h2>${wk ? '최근 6주 (막대를 누르면 그 주로 이동)' : '최근 6개월 (막대를 누르면 그 달로 이동)'}</h2>${barChart()}</div>`;
 }
 
@@ -578,8 +620,10 @@ function viewSettings() {
       ${connected() ? '<button class="btn sm sec" data-act="sync">지금 동기화</button><button class="btn danger" data-act="gh-off">연결 해제</button>' : ''}
       <p id="syncStatus" class="status" role="status"></p>
     </div>
-    <div class="card"><h2>결제 방식</h2><div class="sortlist" data-kind="pay">${livePays().map((p) => `<div class="catrow" data-rid="${esc(p.id)}"><div class="rowin">${grip}<span style="flex:1">${esc(p.name)}</span></div><button class="rowdel" data-delpay="${esc(p.id)}" aria-label="${esc(p.name)} 삭제">삭제</button></div>`).join('')}</div>
-      <input id="pName" type="text" maxlength="20" autocomplete="off" enterkeyhint="done" placeholder="새 결제 방식 이름" style="margin-top:10px">
+    <div class="card"><h2>결제 방식</h2><div class="sortlist" data-kind="pay">${livePays().map((p) => `<div class="catrow" data-rid="${esc(p.id)}"><div class="rowin">${grip}<button class="rowname" data-editpay="${esc(p.id)}"><span>${esc(p.name)}</span>${p.card ? `<small>카드${p.limit ? ' · 한도 ' + won(p.limit) : ''}${p.target ? ' · 실적 ' + won(p.target) : ''}</small>` : ''}</button></div><button class="rowdel" data-delpay="${esc(p.id)}" aria-label="${esc(p.name)} 삭제">삭제</button></div>`).join('')}</div>
+      <input id="pName" type="text" maxlength="20" autocomplete="off" enterkeyhint="done" placeholder="새 결제 방식 / 카드 이름" style="margin-top:10px">
+      <label class="chk"><input type="checkbox" id="pCard"><span>카드 (한도·실적 관리)</span></label>
+      <p class="hint">줄을 누르면 이름, 한도, 실적 기준을 고칠 수 있어요.</p>
       <button class="btn sm" data-act="pay-add">추가</button>
     </div>
     <div class="card"><h2>지출 카테고리</h2>${catList('expense')}</div>
@@ -626,8 +670,43 @@ function addPay() {
   const name = ($('#pName').value || '').trim();
   if (!name) return toast('이름을 입력하세요');
   if (livePays().some((p) => p.name === name)) return toast('이미 있는 결제 방식입니다');
-  data.pays.push({ id: newId(), name, order: nextOrder(livePays()), updated: Date.now(), deleted: false });
+  data.pays.push({ id: newId(), name, order: nextOrder(livePays()), updated: Date.now(), deleted: false, ...($('#pCard').checked ? { card: true } : {}) });
   changed(); render(); toast('추가했습니다');
+}
+function openPay(id) {
+  const p = data.pays.find((x) => x.id === id); if (!p) return;
+  const scrim = document.createElement('div');
+  scrim.className = 'scrim';
+  scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="결제 방식 수정"><div class="top"><b>결제 방식 수정</b><button data-close>닫기</button></div>
+    <div class="card">
+      <label class="f" for="fpName" style="margin-top:0">이름 (카드 이름)</label>
+      <input id="fpName" type="text" maxlength="20" autocomplete="off" value="${esc(p.name)}">
+      <label class="chk"><input type="checkbox" id="fpCard" ${p.card ? 'checked' : ''}><span>카드 (한도·실적 관리)</span></label>
+      <div id="fpFields" ${p.card ? '' : 'hidden'}>
+        <label class="f" for="fpLimit">월 한도</label>
+        <input id="fpLimit" type="text" inputmode="numeric" autocomplete="off" placeholder="없으면 비워 두세요" value="${p.limit ? p.limit.toLocaleString('ko-KR') : ''}">
+        <label class="f" for="fpTarget">월 실적 기준 (이 금액 이상 써야 혜택)</label>
+        <input id="fpTarget" type="text" inputmode="numeric" autocomplete="off" placeholder="없으면 비워 두세요" value="${p.target ? p.target.toLocaleString('ko-KR') : ''}">
+        <p class="hint">내역 입력 때 "실적에서 제외"로 체크한 지출은 실적에 넣지 않아요. 집계는 매월 1일~말일 기준이에요.</p>
+      </div>
+    </div>
+    <button class="btn" data-save>저장</button></div>`;
+  document.body.appendChild(scrim);
+  const close = () => { scrim.remove(); const y = $('#view').scrollTop; render(); $('#view').scrollTop = y; };
+  scrim.addEventListener('input', (e) => { if (e.target.id === 'fpLimit' || e.target.id === 'fpTarget') fmtMoneyInput(e.target); });
+  scrim.addEventListener('change', (e) => { if (e.target.id === 'fpCard') $('#fpFields', scrim).hidden = !e.target.checked; });
+  scrim.addEventListener('click', (e) => {
+    if (e.target === scrim || e.target.closest('[data-close]')) return close();
+    if (!e.target.closest('[data-save]')) return;
+    const name = $('#fpName', scrim).value.trim();
+    if (!name) return toast('이름을 입력하세요');
+    if (livePays().some((x) => x.id !== p.id && x.name === name)) return toast('이미 있는 결제 방식입니다');
+    const num = (sel) => Number($(sel, scrim).value.replace(/\D/g, '')) || 0;
+    p.name = name;
+    delete p.card; delete p.limit; delete p.target;
+    if ($('#fpCard', scrim).checked) { p.card = true; if (num('#fpLimit')) p.limit = num('#fpLimit'); if (num('#fpTarget')) p.target = num('#fpTarget'); }
+    p.updated = Date.now(); changed(); close();
+  });
 }
 function delPay(id) {
   const p = data.pays.find((x) => x.id === id); if (!p) return;
@@ -724,7 +803,7 @@ document.addEventListener('pointerdown', (e) => {
 
 /* ===================== 이벤트 ===================== */
 document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-tab],[data-act],[data-edit],[data-sumtype],[data-delcat],[data-delitem],[data-color],[data-pick],[data-delpay],[data-newtype],[data-ym],[data-wk],[data-period]');
+  const el = e.target.closest('[data-tab],[data-act],[data-edit],[data-sumtype],[data-delcat],[data-delitem],[data-color],[data-pick],[data-delpay],[data-editpay],[data-newtype],[data-ym],[data-wk],[data-period]');
   if (!el) return;
   const d = el.dataset;
   if (d.tab) { state.tab = d.tab; render(); $('#view').scrollTop = 0; }
@@ -748,6 +827,7 @@ document.addEventListener('click', (e) => {
     const it = data.items.find((x) => x.id === d.delitem);
     if (it && confirm('이 내역을 삭제할까요?')) { it.deleted = true; it.updated = Date.now(); changed(); const y = $('#view').scrollTop; render(); $('#view').scrollTop = y; toast('삭제했습니다'); }
   }
+  else if (d.editpay) openPay(d.editpay);
   else if (d.delcat) delCat(d.delcat);
   else if (d.delpay) delPay(d.delpay);
   else if (d.act === 'pay-add') addPay();
