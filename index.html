@@ -130,6 +130,8 @@ input:focus,select:focus{border-color:var(--accent)}
 .catrow button{min-width:44px;min-height:44px;color:var(--exp);font-size:14px}
 
 /* 카드 한도·실적 */
+.chips.filter{margin-bottom:4px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px}
+.chips.filter .chip{flex:none}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:10px;font-size:15px}
 .chk input{width:22px;height:22px;accent-color:var(--accent);flex:none}
 .rowname{flex:1;display:flex!important;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;color:var(--text)!important;font-size:16px!important;min-width:0!important}
@@ -385,7 +387,7 @@ function updateSyncUI() {
 }
 
 /* ===================== UI 기본 ===================== */
-const state = { tab: 'input', ym: ymNow(), sumType: 'expense', period: 'month', wk: '' };
+const state = { payFilter: '', tab: 'input', ym: ymNow(), sumType: 'expense', period: 'month', wk: '' };
 /* 주 단위(월요일 시작) 도우미 */
 const parseD = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const fmtD = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -540,9 +542,13 @@ function sumRow(t) {
   return `<div class="sumrow"><div><small>수입</small><strong class="inc num">${won(t.inc)}</strong></div><div><small>지출</small><strong class="exp num">${won(t.exp)}</strong></div><div><small>잔액</small><strong class="num">${t.inc - t.exp < 0 ? '−' : ''}${won(Math.abs(t.inc - t.exp))}</strong></div></div>`;
 }
 function viewList() {
-  const items = periodItems().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.updated - a.updated));
-  let html = periodNav() + sumRow(totals(items));
-  if (!items.length) return html + `<div class="empty">이 ${state.period === 'week' ? '주' : '달'}에는 내역이 없습니다.</div>`;
+  const cards = liveCards();
+  if (state.payFilter && !cards.some((c) => c.id === state.payFilter)) state.payFilter = '';
+  const sel = state.payFilter;
+  const items = periodItems().filter((i) => !sel || (i.type === 'expense' && i.pay && payById(i.pay) && payById(i.pay).id === sel)).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.updated - a.updated));
+  let html = periodNav() + (cards.length ? `<div class="chips filter" role="group" aria-label="카드별 보기"><button class="chip" data-payfilter="" aria-pressed="${!sel}">전체</button>${cards.map((c) => `<button class="chip" data-payfilter="${esc(c.id)}" aria-pressed="${c.id === sel}">${esc(c.name)}</button>`).join('')}</div>` : '') +
+    (sel ? `<div class="card" style="margin-top:12px">${cardBlock(cards.find((c) => c.id === sel), statMonth())}</div>` : '') + sumRow(totals(items));
+  if (!items.length) return html + `<div class="empty">이 ${state.period === 'week' ? '주' : '달'}에는 ${sel ? '이 카드로 쓴 ' : ''}내역이 없습니다.</div>`;
   const groups = new Map();
   for (const i of items) { if (!groups.has(i.date)) groups.set(i.date, []); groups.get(i.date).push(i); }
   for (const [date, arr] of groups) {
@@ -585,22 +591,23 @@ function barChart() {
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${w ? '최근 6주' : '최근 6개월'} 수입과 지출"><line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="var(--line)"/><text x="0" y="10">최대 ${man(max)}원</text>${g}</svg>
     <div class="key"><span><i style="background:var(--inc)"></i>수입</span><span><i style="background:var(--exp)"></i>지출</span></div>`;
 }
-function cardSection() {
-  const cards = livePays().filter((p) => p.card);
-  if (!cards.length) return '<div class="card"><h2>카드 한도·실적</h2><p class="hint" style="margin:0">설정 → 결제 방식에서 카드를 추가하면 한도와 실적을 볼 수 있어요.</p></div>';
-  const m = state.period === 'week' ? state.wk.slice(0, 7) : state.ym;
-  const exp = monthItems(m).filter((i) => i.type === 'expense');
+function cardBlock(c, m) { // 한 카드의 해당 월 사용액·한도·실적
   const meter = (v, max, warn) => `<div class="meter ${warn ? 'warn' : ''}"><i style="width:${Math.min(100, max ? (v / max) * 100 : 0)}%"></i></div>`;
-  return `<div class="card"><h2>카드 한도·실적 (${ymLabel(m)}${state.period === 'week' ? ' 전체' : ''})</h2>` + cards.map((c) => {
-    const mine = exp.filter((i) => i.pay && payById(i.pay) && payById(i.pay).id === c.id);
-    const used = mine.reduce((a, i) => a + i.amount, 0), excl = mine.filter((i) => i.noPerf).reduce((a, i) => a + i.amount, 0), perf = used - excl;
-    let h = `<div class="cardstat"><div class="cs-r"><b>${esc(c.name)}</b><span class="num">사용 ${won(used)}</span></div>`;
-    if (c.limit) h += `<div class="cs-r"><span>한도 ${won(c.limit)}</span><span class="num ${used > c.limit ? 'exp' : ''}">${used > c.limit ? '초과 ' + won(used - c.limit) : '남음 ' + won(c.limit - used)}</span></div>` + meter(used, c.limit, used >= c.limit * 0.9);
-    if (c.target) h += `<div class="cs-r"><span>실적 ${won(perf)} / ${won(c.target)}</span><span class="num ${perf >= c.target ? 'ok' : ''}">${perf >= c.target ? '달성 ✓' : '부족 ' + won(c.target - perf)}</span></div>` + meter(perf, c.target, false);
-    if (excl) h += `<div class="hint">실적 제외 ${won(excl)}</div>`;
-    if (!c.limit && !c.target) h += '<div class="hint">설정에서 한도나 실적 기준을 입력하세요.</div>';
-    return h + '</div>';
-  }).join('') + '</div>';
+  const mine = monthItems(m).filter((i) => i.type === 'expense' && i.pay && payById(i.pay) && payById(i.pay).id === c.id);
+  const used = mine.reduce((a, i) => a + i.amount, 0), excl = mine.filter((i) => i.noPerf).reduce((a, i) => a + i.amount, 0), perf = used - excl;
+  let h = `<div class="cardstat"><div class="cs-r"><b>${esc(c.name)}</b><span class="num">사용 ${won(used)}</span></div>`;
+  if (c.limit) h += `<div class="cs-r"><span>한도 ${won(c.limit)}</span><span class="num ${used > c.limit ? 'exp' : ''}">${used > c.limit ? '초과 ' + won(used - c.limit) : '남음 ' + won(c.limit - used)}</span></div>` + meter(used, c.limit, used >= c.limit * 0.9);
+  if (c.target) h += `<div class="cs-r"><span>실적 ${won(perf)} / ${won(c.target)}</span><span class="num ${perf >= c.target ? 'ok' : ''}">${perf >= c.target ? '달성 ✓' : '부족 ' + won(c.target - perf)}</span></div>` + meter(perf, c.target, false);
+  if (excl) h += `<div class="hint">실적 제외 ${won(excl)}</div>`;
+  if (!c.limit && !c.target) h += '<div class="hint">설정에서 한도나 실적 기준을 입력하세요.</div>';
+  return h + '</div>';
+}
+const statMonth = () => (state.period === 'week' ? state.wk.slice(0, 7) : state.ym);
+function cardSection() {
+  const cards = liveCards();
+  if (!cards.length) return '<div class="card"><h2>카드 한도·실적</h2><p class="hint" style="margin:0">설정 → 결제 방식에서 카드를 추가하면 한도와 실적을 볼 수 있어요.</p></div>';
+  const m = statMonth();
+  return `<div class="card"><h2>카드 한도·실적 (${ymLabel(m)}${state.period === 'week' ? ' 전체' : ''})</h2>` + cards.map((c) => cardBlock(c, m)).join('') + '</div>';
 }
 function viewSummary() {
   const items = periodItems(), t = totals(items), wk = state.period === 'week';
@@ -819,7 +826,7 @@ document.addEventListener('pointerdown', (e) => {
 
 /* ===================== 이벤트 ===================== */
 document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-tab],[data-act],[data-edit],[data-sumtype],[data-delcat],[data-delitem],[data-color],[data-pick],[data-delpay],[data-editpay],[data-newtype],[data-ym],[data-wk],[data-period]');
+  const el = e.target.closest('[data-tab],[data-act],[data-edit],[data-sumtype],[data-delcat],[data-delitem],[data-color],[data-pick],[data-delpay],[data-editpay],[data-payfilter],[data-newtype],[data-ym],[data-wk],[data-period]');
   if (!el) return;
   const d = el.dataset;
   if (d.tab) { state.tab = d.tab; render(); $('#view').scrollTop = 0; }
@@ -843,6 +850,7 @@ document.addEventListener('click', (e) => {
     const it = data.items.find((x) => x.id === d.delitem);
     if (it && confirm('이 내역을 삭제할까요?')) { it.deleted = true; it.updated = Date.now(); changed(); const y = $('#view').scrollTop; render(); $('#view').scrollTop = y; toast('삭제했습니다'); }
   }
+  else if (d.payfilter !== undefined) { state.payFilter = d.payfilter; render(); }
   else if (d.editpay) openPay(d.editpay);
   else if (d.delcat) delCat(d.delcat);
   else if (d.delpay) delPay(d.delpay);
