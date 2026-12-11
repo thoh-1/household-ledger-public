@@ -130,6 +130,9 @@ input:focus,select:focus{border-color:var(--accent)}
 .catrow button{min-width:44px;min-height:44px;color:var(--exp);font-size:14px}
 
 /* 카드 한도·실적 */
+.bigsum{font-size:30px;font-weight:700;letter-spacing:-.02em;margin:0 0 6px}
+.flabel{font-size:12px;color:var(--sub);margin:10px 0 4px}
+.chip.incchip:not([aria-pressed="true"]){color:var(--inc)}
 .chips.filter{margin-bottom:4px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px}
 .chips.filter .chip{flex:none}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:10px;font-size:15px}
@@ -157,7 +160,7 @@ input:focus,select:focus{border-color:var(--accent)}
 .colorbtn i{width:22px;height:22px;border-radius:50%;display:block}
 .catrow .colorbtn{color:inherit}
 /* 탭바 */
-#tabs{display:grid;grid-template-columns:repeat(4,1fr);background:var(--bar-bg);border-top:1px solid var(--line);
+#tabs{display:grid;grid-template-columns:repeat(5,1fr);background:var(--bar-bg);border-top:1px solid var(--line);
   -webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);
   padding:0 var(--sar) var(--sab) var(--sal)}
 #tabs button{min-height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--sub)}
@@ -219,6 +222,12 @@ function normPay(x) {
   if (Number(x.target) > 0) o.target = Math.round(Number(x.target)); // 월 실적 기준
   return o;
 }
+function normSettle(x) { // 카드값 정산 기록 (카드 × 월)
+  if (!x || typeof x.id !== 'string' || !x.id || typeof x.pay !== 'string' || !/^\d{4}-\d{2}$/.test(x.ym || '')) return null;
+  const o = { id: x.id, pay: x.pay, ym: x.ym, paid: x.paid === true, updated: Number(x.updated) || 0, deleted: !!x.deleted };
+  if (Number(x.billed) > 0) o.billed = Math.round(Number(x.billed)); // 카드사 명세서 청구 금액
+  return o;
+}
 function normItem(x) {
   if (!x || typeof x.id !== 'string' || !x.id) return null;
   const amount = Number(x.amount);
@@ -241,7 +250,8 @@ function normData(d) {
   const items = (d && Array.isArray(d.items) ? d.items : []).map(normItem).filter(Boolean);
   const cats = (d && Array.isArray(d.cats) ? d.cats : []).map(normCat).filter(Boolean);
   const pays = (d && Array.isArray(d.pays) ? d.pays : []).map(normPay).filter(Boolean);
-  return { v: 1, items, cats, pays };
+  const settles = (d && Array.isArray(d.settles) ? d.settles : []).map(normSettle).filter(Boolean);
+  return { v: 1, items, cats, pays, settles };
 }
 function mergeList(a, b) { // id별로 updated가 더 최신인 쪽을 남김
   const m = new Map();
@@ -249,12 +259,12 @@ function mergeList(a, b) { // id별로 updated가 더 최신인 쪽을 남김
   for (const y of b) { const x = m.get(y.id); if (!x || y.updated > x.updated) m.set(y.id, y); }
   return [...m.values()].sort((p, q) => (p.id < q.id ? -1 : p.id > q.id ? 1 : 0));
 }
-function mergeData(a, b) { return { v: 1, items: mergeList(a.items, b.items), cats: mergeList(a.cats, b.cats), pays: mergeList(a.pays || [], b.pays || []) }; }
-const canon = (d) => JSON.stringify({ v: 1, items: mergeList(d.items, []), cats: mergeList(d.cats, []), pays: mergeList(d.pays || [], []) });
+function mergeData(a, b) { return { v: 1, items: mergeList(a.items, b.items), cats: mergeList(a.cats, b.cats), pays: mergeList(a.pays || [], b.pays || []), settles: mergeList(a.settles || [], b.settles || []) }; }
+const canon = (d) => JSON.stringify({ v: 1, items: mergeList(d.items, []), cats: mergeList(d.cats, []), pays: mergeList(d.pays || [], []), settles: mergeList(d.settles || [], []) });
 
 let data = (() => {
   try { const d = JSON.parse(localStorage.getItem(LS_DATA)); if (d && d.v === 1) { const n = normData(d); if (!Array.isArray(d.pays)) n.pays = defaultPays(); return n; } } catch (e) {}
-  return { v: 1, items: [], cats: defaultCats(), pays: defaultPays() };
+  return { v: 1, items: [], cats: defaultCats(), pays: defaultPays(), settles: [] };
 })();
 let rev = 0;
 function persist() { try { localStorage.setItem(LS_DATA, JSON.stringify(data)); } catch (e) { toast('저장 공간이 부족합니다'); } }
@@ -328,13 +338,13 @@ async function readRemote() {
   if (!text && j.size > 0) { const raw = await gh(p, { accept: 'application/vnd.github.raw+json' }); if (!raw.ok) throw failFor(raw); text = await raw.text(); }
   let parsed = null;
   if (text.trim()) { try { parsed = JSON.parse(text); } catch (e) { parsed = null; } if (!parsed || parsed.v !== 1) throw new AppErr('원격 data.json 형식이 올바르지 않아 동기화를 멈췄습니다.'); }
-  return { data: parsed ? normData(parsed) : { v: 1, items: [], cats: [], pays: [] }, sha: j.sha };
+  return { data: parsed ? normData(parsed) : { v: 1, items: [], cats: [], pays: [], settles: [] }, sha: j.sha };
 }
 
 async function syncCore() {
   for (let attempt = 0; attempt < 4; attempt++) { // 최초 1번 + 충돌 재시도 최대 3번
     const remote = await readRemote();
-    const merged = mergeData(data, remote.data || { items: [], cats: [], pays: [] });
+    const merged = mergeData(data, remote.data || { items: [], cats: [], pays: [], settles: [] });
     if (canon(merged) !== canon(data)) { data = merged; persist(); refreshAfterSync(); }
     if (remote.data && canon(merged) === canon(remote.data)) return;
     const body = { message: 'update data.json', content: b64enc(JSON.stringify(merged) + '\n') };
@@ -387,7 +397,7 @@ function updateSyncUI() {
 }
 
 /* ===================== UI 기본 ===================== */
-const state = { payFilter: '', tab: 'input', ym: ymNow(), sumType: 'expense', period: 'month', wk: '' };
+const state = { payFilter: '', catFilter: '', tab: 'input', ym: ymNow(), sumType: 'expense', period: 'month', wk: '' };
 /* 주 단위(월요일 시작) 도우미 */
 const parseD = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const fmtD = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -403,9 +413,10 @@ const ICONS = {
   input: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
   list: '<svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".8"/><circle cx="4" cy="12" r=".8"/><circle cx="4" cy="18" r=".8"/></svg>',
   sum: '<svg viewBox="0 0 24 24"><path d="M12 3v9h9"/><path d="M20.5 15A9 9 0 1 1 9 3.5"/></svg>',
+  card: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18M7 15h3"/></svg>',
   set: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>'
 };
-const TABS = [['input', '입력', 'input'], ['list', '내역', 'list'], ['sum', '요약', 'sum'], ['set', '설정', 'set']];
+const TABS = [['input', '입력', 'input'], ['list', '내역', 'list'], ['sum', '요약', 'sum'], ['card', '카드정산', 'card'], ['set', '설정', 'set']];
 function drawTabs() {
   $('#tabs').innerHTML = TABS.map(([k, label, ic]) => `<button data-tab="${k}" ${state.tab === k ? 'aria-current="page"' : ''}>${ICONS[ic]}<span>${label}</span></button>`).join('');
 }
@@ -419,6 +430,7 @@ function render() {
   if (state.tab === 'input') { v.innerHTML = head('입력') + '<div id="formHost"></div>'; mountForm($('#formHost'), null, { onSave: () => {} }); }
   else if (state.tab === 'list') v.innerHTML = head('내역') + viewList();
   else if (state.tab === 'sum') v.innerHTML = head('요약') + viewSummary();
+  else if (state.tab === 'card') v.innerHTML = head('카드값 정산') + viewCards();
   else v.innerHTML = head('설정') + viewSettings();
   updateSyncUI();
 }
@@ -545,10 +557,18 @@ function viewList() {
   const cards = liveCards();
   if (state.payFilter && !cards.some((c) => c.id === state.payFilter)) state.payFilter = '';
   const sel = state.payFilter;
-  const items = periodItems().filter((i) => !sel || (i.type === 'expense' && i.pay && payById(i.pay) && payById(i.pay).id === sel)).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.updated - a.updated));
-  let html = periodNav() + (cards.length ? `<div class="chips filter" role="group" aria-label="카드별 보기"><button class="chip" data-payfilter="" aria-pressed="${!sel}">전체</button>${cards.map((c) => `<button class="chip" data-payfilter="${esc(c.id)}" aria-pressed="${c.id === sel}">${esc(c.name)}</button>`).join('')}</div>` : '') +
+  if (state.catFilter && !(catById(state.catFilter) && !catById(state.catFilter).deleted)) state.catFilter = '';
+  const selCat = state.catFilter;
+  const base = periodItems();
+  const items = base.filter((i) => (!sel || (i.type === 'expense' && i.pay && payById(i.pay) && payById(i.pay).id === sel)) && (!selCat || i.cat === selCat))
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.updated - a.updated));
+  const used = new Set(base.map((i) => i.cat));
+  const catChips = [...liveCats('expense'), ...liveCats('income')].filter((c) => used.has(c.id) || c.id === selCat);
+  let html = periodNav() +
+    (cards.length ? `<div class="flabel">카드</div><div class="chips filter" role="group" aria-label="카드별 보기"><button class="chip" data-payfilter="" aria-pressed="${!sel}">전체</button>${cards.map((c) => `<button class="chip" data-payfilter="${esc(c.id)}" aria-pressed="${c.id === sel}">${esc(c.name)}</button>`).join('')}</div>` : '') +
+    (catChips.length ? `<div class="flabel">카테고리</div><div class="chips filter" role="group" aria-label="카테고리별 보기"><button class="chip" data-catfilter="" aria-pressed="${!selCat}">전체</button>${catChips.map((c) => `<button class="chip ${c.type === 'income' ? 'incchip' : ''}" data-catfilter="${esc(c.id)}" aria-pressed="${c.id === selCat}">${esc(c.name)}</button>`).join('')}</div>` : '') +
     (sel ? `<div class="card" style="margin-top:12px">${cardBlock(cards.find((c) => c.id === sel), statMonth())}</div>` : '') + sumRow(totals(items));
-  if (!items.length) return html + `<div class="empty">이 ${state.period === 'week' ? '주' : '달'}에는 ${sel ? '이 카드로 쓴 ' : ''}내역이 없습니다.</div>`;
+  if (!items.length) return html + `<div class="empty">이 ${state.period === 'week' ? '주' : '달'}에는 ${sel || selCat ? '조건에 맞는 ' : ''}내역이 없습니다.</div>`;
   const groups = new Map();
   for (const i of items) { if (!groups.has(i.date)) groups.set(i.date, []); groups.get(i.date).push(i); }
   for (const [date, arr] of groups) {
@@ -608,6 +628,63 @@ function cardSection() {
   if (!cards.length) return '<div class="card"><h2>카드 한도·실적</h2><p class="hint" style="margin:0">설정 → 결제 방식에서 카드를 추가하면 한도와 실적을 볼 수 있어요.</p></div>';
   const m = statMonth();
   return `<div class="card"><h2>카드 한도·실적 (${ymLabel(m)}${state.period === 'week' ? ' 전체' : ''})</h2>` + cards.map((c) => cardBlock(c, m)).join('') + '</div>';
+}
+const settleId = (pay, ym) => `s-${ym}-${pay}`;
+const settleOf = (pay, ym) => data.settles.find((x) => x.id === settleId(pay, ym) && !x.deleted);
+function saveSettle(pay, ym, patch) {
+  let x = data.settles.find((q) => q.id === settleId(pay, ym));
+  if (!x) { x = { id: settleId(pay, ym), pay, ym, paid: false, updated: 0, deleted: false }; data.settles.push(x); }
+  Object.assign(x, patch, { updated: Date.now(), deleted: false });
+  if (!x.billed) delete x.billed;
+  changed();
+}
+const cardUse = (c, ym) => monthItems(ym).filter((i) => i.type === 'expense' && i.pay && payById(i.pay) && payById(i.pay).id === c.id);
+const sumAmt = (arr) => arr.reduce((a, i) => a + i.amount, 0);
+function deltaHtml(cur, prev) {
+  if (!cur && !prev) return '<span>변화 없음</span>';
+  if (!prev) return '<span>전월 사용 없음</span>';
+  const d = cur - prev;
+  if (!d) return '<span>전월과 같음</span>';
+  return `<span class="${d > 0 ? 'exp' : 'ok'}">${d > 0 ? '▲' : '▼'} ${won(Math.abs(d))} (${Math.abs(d / prev * 100).toFixed(0)}%)</span>`;
+}
+function diffText(tot, billed) {
+  if (!billed) return '청구 금액을 입력하면 비교해 줘요';
+  const d = billed - tot;
+  return d === 0 ? '일치 ✓' : d > 0 ? `명세서가 ${won(d)} 더 많아요 (기록 누락?)` : `기록이 ${won(-d)} 더 많아요`;
+}
+function viewCards() {
+  const m = state.ym, pm = shiftYm(m, -1), cards = liveCards();
+  const nav = monthNav();
+  if (!cards.length) return nav + '<div class="empty">설정 → 결제 방식에서 카드를 추가하면<br>월별 카드값을 정산할 수 있어요.</div>';
+  const rows = cards.map((c) => { const use = cardUse(c, m); return { c, use, tot: sumAmt(use), prev: sumAmt(cardUse(c, pm)), st: settleOf(c.id, m) }; });
+  const total = rows.reduce((a, r) => a + r.tot, 0), prevTotal = rows.reduce((a, r) => a + r.prev, 0);
+  const todo = rows.filter((r) => r.tot > 0 && !(r.st && r.st.paid));
+  const todoAmt = todo.reduce((a, r) => a + ((r.st && r.st.billed) || r.tot), 0);
+  // 최근 6개월 카드 사용 합계
+  const months = [-5, -4, -3, -2, -1, 0].map((n) => shiftYm(m, n));
+  const vals = months.map((mm) => cards.reduce((a, c) => a + sumAmt(cardUse(c, mm)), 0));
+  const max = Math.max(1, ...vals), W = 320, H = 150, base = 118, gw = W / 6, bw = 22;
+  const man = (n) => (n >= 10000 ? Math.round(n / 10000).toLocaleString('ko-KR') + '만' : n.toLocaleString('ko-KR'));
+  const bars = months.map((mm, i) => { const h = (vals[i] / max) * (base - 28), cx = gw * i + gw / 2;
+    return `<g class="g" data-ym="${mm}"><rect x="${gw * i}" y="0" width="${gw}" height="${H}" fill="transparent"/><rect x="${cx - bw / 2}" y="${base - h}" width="${bw}" height="${Math.max(h, vals[i] ? 1.5 : 0)}" rx="3" fill="var(--exp)"/>` +
+      (vals[i] ? `<text x="${cx}" y="${base - h - 4}" text-anchor="middle">${man(vals[i])}</text>` : '') +
+      `<text x="${cx}" y="${base + 16}" text-anchor="middle" class="${mm === m ? 'cur' : ''}">${Number(mm.slice(5))}월</text></g>`; }).join('');
+  let html = nav + `<div class="card"><h2>${ymLabel(m)} 카드 사용 합계</h2>
+    <div class="bigsum num">${won(total)}</div>
+    <div class="cs-r"><span>전월 ${won(prevTotal)}</span>${deltaHtml(total, prevTotal)}</div>
+    <div class="cs-r"><span>${todo.length ? `정산할 카드 ${todo.length}장` : '정산할 카드 없음'}</span><span class="num ${todo.length ? '' : 'ok'}">${todo.length ? won(todoAmt) : '모두 완료 ✓'}</span></div></div>
+    <div class="card bars"><h2>최근 6개월 카드값 (막대를 누르면 그 달로 이동)</h2><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="최근 6개월 카드 사용 합계"><line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="var(--line)"/>${bars}</svg></div>`;
+  for (const r of rows) {
+    const { c, use, tot, prev, st } = r, excl = sumAmt(use.filter((i) => i.noPerf)), paid = !!(st && st.paid), billed = st && st.billed;
+    html += `<div class="card"><div class="cs-r"><b style="font-size:17px">${esc(c.name)}</b><span class="num" style="font-size:17px;font-weight:700">${won(tot)}</span></div>
+      <div class="cs-r"><span>전월 ${won(prev)}</span>${deltaHtml(tot, prev)}</div>
+      <div class="cs-r"><span>${use.length}건${excl ? ` · 실적 제외 ${won(excl)}` : ''}</span><span></span></div>
+      <label class="f" for="bill-${esc(c.id)}">카드사 청구 금액 (명세서)</label>
+      <input id="bill-${esc(c.id)}" type="text" inputmode="numeric" autocomplete="off" placeholder="명세서 금액 입력" data-billed="${esc(c.id)}" data-tot="${tot}" value="${billed ? billed.toLocaleString('ko-KR') : ''}">
+      <div class="cs-r" style="margin-top:8px"><span class="hint" style="margin:0" data-diff="${esc(c.id)}">${diffText(tot, billed)}</span></div>
+      <div class="row2"><button class="btn sm sec" data-golist="${esc(c.id)}">내역 보기</button><button class="btn sm ${paid ? '' : 'sec'}" data-paid="${esc(c.id)}">${paid ? '결제 완료 ✓' : '결제 완료로 표시'}</button></div></div>`;
+  }
+  return html;
 }
 function viewSummary() {
   const items = periodItems(), t = totals(items), wk = state.period === 'week';
@@ -826,7 +903,7 @@ document.addEventListener('pointerdown', (e) => {
 
 /* ===================== 이벤트 ===================== */
 document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-tab],[data-act],[data-edit],[data-sumtype],[data-delcat],[data-delitem],[data-color],[data-pick],[data-delpay],[data-editpay],[data-payfilter],[data-newtype],[data-ym],[data-wk],[data-period]');
+  const el = e.target.closest('[data-tab],[data-act],[data-edit],[data-sumtype],[data-delcat],[data-delitem],[data-color],[data-pick],[data-delpay],[data-editpay],[data-payfilter],[data-catfilter],[data-paid],[data-golist],[data-newtype],[data-ym],[data-wk],[data-period]');
   if (!el) return;
   const d = el.dataset;
   if (d.tab) { state.tab = d.tab; render(); $('#view').scrollTop = 0; }
@@ -850,6 +927,9 @@ document.addEventListener('click', (e) => {
     const it = data.items.find((x) => x.id === d.delitem);
     if (it && confirm('이 내역을 삭제할까요?')) { it.deleted = true; it.updated = Date.now(); changed(); const y = $('#view').scrollTop; render(); $('#view').scrollTop = y; toast('삭제했습니다'); }
   }
+  else if (d.catfilter !== undefined) { state.catFilter = d.catfilter; render(); }
+  else if (d.paid) { const st = settleOf(d.paid, state.ym); saveSettle(d.paid, state.ym, { paid: !(st && st.paid) }); const y = $('#view').scrollTop; render(); $('#view').scrollTop = y; }
+  else if (d.golist) { state.payFilter = d.golist; state.catFilter = ''; state.period = 'month'; state.tab = 'list'; render(); $('#view').scrollTop = 0; }
   else if (d.payfilter !== undefined) { state.payFilter = d.payfilter; render(); }
   else if (d.editpay) openPay(d.editpay);
   else if (d.delcat) delCat(d.delcat);
@@ -865,7 +945,16 @@ document.addEventListener('click', (e) => {
   else if (d.act === 'export') exportJson();
   else if (d.act === 'import') $('#fileIn').click();
 });
-document.addEventListener('change', (e) => { if (e.target.id === 'fileIn' && e.target.files[0]) { importJson(e.target.files[0]); e.target.value = ''; } });
+document.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.billed !== undefined) fmtMoneyInput(e.target); });
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.dataset && t.dataset.billed !== undefined) { // 청구 금액 저장 (화면은 다시 그리지 않음)
+    const n = Number(t.value.replace(/\D/g, '')) || 0;
+    saveSettle(t.dataset.billed, state.ym, { billed: n });
+    const d = $(`[data-diff="${t.dataset.billed}"]`); if (d) d.textContent = diffText(Number(t.dataset.tot), n);
+    return;
+  }
+ if (e.target.id === 'fileIn' && e.target.files[0]) { importJson(e.target.files[0]); e.target.value = ''; } });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'cName') { e.preventDefault(); addCat(); }
   if (e.key === 'Enter' && e.target.id === 'pName') { e.preventDefault(); addPay(); } });
 document.addEventListener('visibilitychange', () => {
