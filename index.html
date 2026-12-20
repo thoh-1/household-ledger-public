@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>가계부</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -213,6 +214,42 @@ input.switch:checked::after{transform:translateX(1.25rem)}
   padding:.625rem 1rem;border-radius:999px;font-size:.875rem;z-index:30;max-width:90vw;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
 
+/* ── 영수증 촬영 ── */
+.rcbar{margin-bottom:1.25rem}
+.rcbar .row{gap:.5rem;justify-content:flex-start}
+.rcbar svg,.btn svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.rc-tips{list-style:none;margin:0 0 .75rem;padding:0;background:var(--card2);border-radius:var(--r);overflow:hidden}
+.rc-tips li{padding:.625rem var(--pad);display:flex;flex-direction:column;gap:.125rem}
+.rc-tips li+li{border-top:.5px solid var(--sep)}
+.rc-tips span{font-size:.875rem;color:var(--sub)}
+.rc-thumbs{display:flex;gap:.5rem;flex-wrap:wrap;margin:.25rem 0 .5rem}
+.rc-th{position:relative;width:5.5rem;height:7.5rem;border-radius:8px;overflow:hidden;background:var(--fill)}
+.rc-th img{width:100%;height:100%;object-fit:cover;display:block}
+.rc-th button{position:absolute;top:0;right:0;width:2.75rem;height:2.75rem;color:#fff;font-size:1rem;text-shadow:0 0 4px rgba(0,0,0,.8)}
+.rc-th span{position:absolute;left:.25rem;bottom:.25rem;background:rgba(0,0,0,.6);color:#fff;font-size:.75rem;border-radius:999px;padding:0 .4rem}
+.rc-busy{padding:1rem 0}
+.rc-bar{height:.5rem;border-radius:999px;background:var(--fill);overflow:hidden}
+.rc-bar i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width .25s}
+.rc-ta{width:100%;min-height:9rem;padding:.75rem;border:0;border-radius:var(--r);background:var(--card2);color:var(--text);font:inherit;font-size:max(1rem,16px);resize:vertical;margin-bottom:.75rem}
+.rc-banner{margin:0 0 .75rem;padding:.625rem var(--pad);border-radius:var(--r);background:rgba(255,149,0,.16);font-size:.875rem;line-height:1.45}
+.rc-banner:empty{display:none}
+.rc-banner button{color:var(--accent);font-weight:600;min-height:var(--tap);padding:0 .25rem}
+.rc-row{padding:.5rem var(--pad);border-top:.5px solid var(--sep);border-left:.1875rem solid transparent}
+.rc-row:first-child{border-top:0}
+.rc-row.warn{border-left-color:var(--exp);background:rgba(255,59,48,.07)}
+.rc-r1{display:flex;align-items:center;gap:.25rem}
+.rc-name{flex:1;min-width:0;min-height:var(--tap);border:0;background:transparent;color:var(--text);font-size:max(1rem,16px);font-weight:600;outline:none;padding:0}
+.rc-x{width:var(--tap);height:var(--tap);color:var(--sub);flex:none}
+.rc-r2{display:grid;grid-template-columns:.7fr 1fr 1.2fr;gap:.5rem}
+.rc-r2 label{display:flex;flex-direction:column;font-size:.75rem;color:var(--sub);gap:.125rem}
+.rc-r2 input{min-height:var(--tap);width:100%;border:0;border-radius:8px;background:var(--fill);color:var(--text);font-size:max(1rem,16px);padding:0 .5rem;text-align:right;outline:none;font-variant-numeric:tabular-nums}
+.rc-n{font-variant-numeric:tabular-nums}
+.linesgrp .ln{display:flex;gap:.5rem;padding:.5rem var(--pad);border-top:.5px solid var(--sep);font-size:.9375rem}
+.linesgrp .ln:first-of-type{border-top:0}
+.linesgrp .ln .nm{flex:1;min-width:0;overflow-wrap:anywhere}
+.linesgrp .ln .q{color:var(--sub)}
+@media (max-width:23rem){.rc-r2{grid-template-columns:1fr 1fr}}
+
 /* ── 글자를 키웠거나 화면이 좁으면 세로로 쌓기 ── */
 @media (max-width:23rem){
   .row{flex-direction:column;align-items:stretch;gap:0;padding-top:.5rem;padding-bottom:.5rem}
@@ -299,7 +336,18 @@ function normItem(x) {
   if (x.catText) o.catText = String(x.catText); // 선택 필드: 카테고리 '기타' 직접 입력
   if (x.pay) o.pay = String(x.pay);              // 선택 필드: 결제 방식
   if (x.noPerf === true) o.noPerf = true;        // 선택 필드: 카드 실적 제외
+  if (Array.isArray(x.lines)) {                  // 선택 필드: 영수증 품목 [{name, qty, price(=금액)}]
+    const ls = x.lines.map(normLine).filter(Boolean).slice(0, 200);
+    if (ls.length) o.lines = ls;
+  }
   return o;
+}
+function normLine(l) {
+  if (!l || typeof l !== 'object') return null;
+  const price = Math.round(Number(l.price)), qty = Math.round(Number(l.qty));
+  const name = String(l.name ?? '').trim().slice(0, 60);
+  if (!name || !Number.isFinite(price)) return null;
+  return { name, qty: Number.isFinite(qty) && qty > 0 ? qty : 1, price };
 }
 function normCat(x) {
   if (!x || typeof x.id !== 'string' || !x.id || typeof x.name !== 'string' || !['income', 'expense'].includes(x.type)) return null;
@@ -517,6 +565,704 @@ function fmtMoneyInput(t) { // 천 단위 콤마 자동 (커서 위치 유지), 
   t.setSelectionRange(pos, pos);
   return n;
 }
+/* ===================== 영수증 촬영 (기기 안 인식) =====================
+   - 사진은 서버나 외부 API로 보내지 않습니다. 인식은 이 앱과 같은 주소의 /ocr 파일(Tesseract.js)로 브라우저 안에서만 합니다.
+   - 사진·캔버스·인식 원문은 메모리에만 두고, 끝나면 모두 지웁니다. 저장되는 것은 확인한 품목(lines)뿐입니다.
+   - 품목명 사전(ledger.ocrDict)은 이 기기에만 저장하고 동기화하지 않습니다. */
+const LS_OCRDICT = 'ledger.ocrDict';
+const RC_TEXT_PX = 30;                        // 인식 전에 글자 높이를 이 값에 맞춥니다
+const RC_FILES = ['ocr/tesseract.min.js', 'ocr/worker.min.js', 'ocr/core/tesseract-core-lstm.wasm.js', 'ocr/core/tesseract-core-simd-lstm.wasm.js', 'ocr/lang/kor.traineddata', 'ocr/lang/eng.traineddata'];
+
+/* ---------- 품목명 사전 (동기화 안 함) ---------- */
+const rcNorm = (s) => String(s || '').toLowerCase().replace(/[\s\-_.,·()\[\]{}'"`~!@#$%^&*+=|\\/<>?:;]/g, '');
+function rcDictLoad() { try { const d = JSON.parse(localStorage.getItem(LS_OCRDICT)); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; } catch (e) { return {}; } }
+function rcDictSave(d) { try { const k = Object.keys(d); if (k.length > 500) for (const x of k.slice(0, k.length - 500)) delete d[x]; localStorage.setItem(LS_OCRDICT, JSON.stringify(d)); } catch (e) {} }
+function rcLev(a, b) {
+  if (a === b) return 0; if (!a.length) return b.length; if (!b.length) return a.length;
+  let p = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; }
+  return p[b.length];
+}
+function rcDictFix(name, dict) {
+  const k = rcNorm(name); if (!k) return name;
+  if (dict[k]) return dict[k];
+  let best = null, bd = 9;
+  for (const key of Object.keys(dict)) {
+    if (Math.abs(key.length - k.length) > 1 || key.length < 3) continue;
+    const d = rcLev(key, k); if (d <= Math.max(1, Math.floor(k.length * 0.2)) && d < bd) { bd = d; best = key; }
+  }
+  return best ? dict[best] : name;
+}
+
+/* ---------- 개인정보는 읽자마자 버립니다 ---------- */
+const RC_PRIVATE = [
+  /\d{4}[-\s]?[\d*xX•●#]{2,4}[-\s]?[\d*xX•●#]{2,4}[-\s]?[\d*xX•●#]{2,4}/,           // 카드번호
+  /\d{10,}/,                                                                     // 승인번호·바코드 숫자
+  /0\d{1,2}\s*[-).·]\s*\d{3,4}\s*[-.·]\s*\d{4}/,                                  // 전화번호
+  /\d{3}\s*-\s*\d{2}\s*-\s*\d{5}/,                                                // 사업자번호
+  /(승인\s*(번호|no|일시)|사업자|가맹점\s*번호|단말기|전표\s*번호|거래\s*번호|카드\s*번호|영수증\s*번호|고객\s*(명|번호)|회원\s*(명|번호)|대표자?|전화|tel|fax|주소|발급사|매입사|바코드)/i,
+  /(특별시|광역시|[가-힣]{2,}[시군구]\s+[가-힣0-9]+(동|읍|면|로|길))|\d+(-\d+)?\s*번지/
+];
+const rcIsPrivate = (t) => RC_PRIVATE.some((r) => r.test(t));
+function rcScrub(t) { // 품목명·가게 이름에 섞인 숫자열을 지웁니다
+  return String(t || '').replace(/\d{7,}/g, '').replace(/\d{2,4}[-.]\d{3,4}[-.]\d{4}/g, '').replace(/\s{2,}/g, ' ').trim();
+}
+
+/* ---------- 숫자 바로잡기 ---------- */
+const rcDigitish = (c) => /[0-9OoIl|!SBZ]/.test(c);
+function rcFixNum(tok) {
+  const neg = /^[-–—]/.test(tok);
+  let t = String(tok).replace(/^[\\₩￦*#@:=~]+/, '').replace(/^[-–—]+/, '').replace(/[)원*]+$/, '').replace(/^\(/, '');
+  if (!t || !/\d/.test(t)) return null;
+  const real = (t.match(/\d/g) || []).length;
+  if (real / t.length < 0.5 || ![...t].every((c) => rcDigitish(c) || c === ',' || c === '.')) return null;
+  t = t.replace(/[Oo]/g, '0').replace(/[lI|!]/g, '1').replace(/S/g, '5').replace(/B/g, '8').replace(/Z/g, '2');
+  if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');          // 4.500 → 4500
+  else if (/^\d{1,3}(,\d{3})+$/.test(t)) t = t.replace(/,/g, '');
+  else if (/^\d+$/.test(t)) { /* 그대로 */ }
+  else if (/^\d+[.,]\d{1,2}$/.test(t)) return null;                      // 소수·잘린 값은 믿지 않음
+  else if (/^[\d,.]+$/.test(t)) t = t.replace(/[,.]/g, '');
+  else return null;
+  const n = Number(t); if (!Number.isFinite(n) || n > 99999999) return null;
+  return neg ? -n : n;
+}
+function rcTrailingNums(tokens) { // 줄 끝의 숫자 토큰(최대 4개)
+  const out = []; let i = tokens.length;
+  while (i > 0 && out.length < 4) { const n = rcFixNum(tokens[i - 1]); if (n == null) break; out.unshift(n); i--; }
+  return { nums: out, rest: tokens.slice(0, i) };
+}
+
+/* ---------- 줄 해석 → 영수증 정보 ---------- */
+const RC_TOTAL1 = /(결\s*제\s*금\s*액|받\s*을\s*금\s*액|청\s*구\s*금\s*액|승\s*인\s*금\s*액|총\s*결\s*제|합\s*계\s*금\s*액|판\s*매\s*합\s*계|총\s*액|주\s*문\s*금\s*액|결\s*제\s*요\s*청|결제\s*하실)/;
+const RC_TOTAL2 = /(합\s*계|총\s*계|총\s*금\s*액|total)/i;
+const RC_NOTITEM = /(부가세|부\s*가\s*세|과세|면세|공급가|세\s*액|거스름|받은\s*금|받은금|잔\s*액|봉사료|현금\s*영수|영수\s*금액|결제\s*수단|결제\s*방법|감사합니다|이용해|교환|환불|포인트|적립|일시불|할부|카드|출력|주문\s*번호|테이블|영수증|매출\s*전표|전표|POS|담당|계산원|캐셔|손님|인원)/i;
+const RC_DISC = /(할\s*인|쿠폰|에누리|프로모션)/;
+const RC_HEAD = /(상\s*품\s*명|품\s*명|품\s*목|메\s*뉴|상\s*품).*(단\s*가|수\s*량|금\s*액)|(단\s*가).*(수\s*량).*(금\s*액)/;
+const hasLetter = (s) => /[가-힣A-Za-z]/.test(s);
+function rcCleanName(s) {
+  let n = String(s).replace(/[|_~=<>{}\[\]]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const tk = n.split(' ');
+  if (tk.length >= 3 && tk.filter((x) => /^[가-힣]$/.test(x)).length >= tk.length * 0.6) n = tk.join('');
+  n = n.replace(/^[\s\-–—:;.,'"`]+|[\s\-–—:;.,'"`]+$/g, '').replace(/^\d{1,3}[.)\]]?\s+(?=[가-힣A-Za-z])/, '').replace(/^\[?\d{1,3}\]\s*/, '');
+  n = n.replace(/^[A-Za-z]?\d{6,}\s*/, '');
+  return rcScrub(n).slice(0, 40);
+}
+function rcFindDate(texts) {
+  const fx = (s) => Number(String(s).replace(/[Oo]/g, '0').replace(/[Il|]/g, '1'));
+  const re = /([2Z][0O][\dOoIl|]{2}|[\dOoIl|]{2})\s*[-./년]\s*([\dOoIl|]{1,2})\s*[-./월]\s*([\dOoIl|]{1,2})/;
+  const now = new Date(); const maxY = now.getFullYear() + 1;
+  for (const t of texts) {
+    const m = re.exec(t); if (!m) continue;
+    let y = fx(m[1]); const mo = fx(m[2]), d = fx(m[3]);
+    if (y < 100) y += 2000;
+    if (y < 2000 || y > maxY || mo < 1 || mo > 12 || d < 1 || d > 31) continue;
+    return `${y}-${pad(mo)}-${pad(d)}`;
+  }
+  return '';
+}
+function rcFindStore(texts) {
+  for (const t of texts.slice(0, 12)) {
+    const m = /(상\s*호|가\s*맹\s*점\s*명?|매\s*장\s*명?|점\s*명)\s*[:：]?\s*([^\d]{2,24})/.exec(t);
+    if (m && !rcIsPrivate(m[2])) { const n = rcCleanName(m[2]); if (n.length >= 2 && hasLetter(n)) return n; }
+  }
+  for (const t of texts.slice(0, 8)) {
+    if (rcIsPrivate(t) || RC_NOTITEM.test(t) || RC_HEAD.test(t) || /\d{4}|http|www/i.test(t)) continue;
+    const n = rcCleanName(t);
+    const digits = (n.match(/\d/g) || []).length;
+    if (n.length >= 2 && n.length <= 24 && hasLetter(n) && digits <= n.length * 0.3 && !/^[a-z]{1,2}$/i.test(n)) return n;
+  }
+  return '';
+}
+function rcParseRow(text, priceNums) {
+  const tidy = String(text).replace(/(\d)[_'"`|]+(?=\s|$)/g, '$1').replace(/(^|\s)[._,'"`|~]+(?=\s|$)/g, ' ');  // 숫자 뒤에 붙은 점·밑줄 같은 잡음 제거
+  const tokens = tidy.trim().split(/\s+/).filter(Boolean);
+  let { nums, rest } = rcTrailingNums(tokens);
+  const name = rcCleanName(rest.join(' '));
+  let alt = null;
+  if (priceNums && priceNums.length) { const v = priceNums[priceNums.length - 1]; if (Math.abs(v) >= 10) alt = v; }  // 0 같은 잡음은 무시
+  return { name, nums, alt, rawLen: tokens.length };
+}
+function rcBuildRow(name, nums, alt) {
+  let qty = 1, unit = 0, amt = 0, warn = false, unsure = false;
+  if (nums.length >= 3) {
+    const [a, b, c] = nums.slice(-3);
+    if (a * b === c) { if (a <= 99 && b > 99) { qty = a; unit = b; } else { qty = b; unit = a; } }
+    else if (b <= 99 && Math.abs(a * b - c) !== 0) { qty = b; unit = a; warn = true; }
+    else if (a <= 99 && b > 99) { qty = a; unit = b; warn = true; }
+    else { qty = 1; unit = a; warn = true; }
+    amt = c;
+  } else if (nums.length === 2) {
+    const [a, b] = nums;
+    if (a > 0 && a <= 99 && Math.abs(b) >= a) { qty = a; amt = b; unit = b % a === 0 ? b / a : 0; if (!unit) warn = true; }
+    else if (a > 99 && b % a === 0 && b / a <= 99) { unit = a; qty = b / a; amt = b; }
+    else if (a === b) { unit = a; qty = 1; amt = b; }
+    else { unit = a; qty = 1; amt = b; warn = true; }
+  } else { amt = nums[0]; qty = 1; unit = amt; }
+  let other = null;
+  if (alt != null && Math.abs(alt) !== Math.abs(amt)) {              // 가격 열만 따로 읽은 값과 다를 때 (열 인식은 '-'를 못 읽으므로 부호는 본문 기준)
+    if (nums.length >= 3 && unit && qty * unit === amt) other = alt;          // 본문 값이 산수에 맞으면 유지
+    else { other = amt; amt = amt < 0 ? -Math.abs(alt) : alt; }                                           // 아니면 숫자만 읽은 가격 열 값을 사용
+    unsure = true;
+  }
+  if (unit && qty * unit !== amt) warn = true; else if (unit) warn = false;
+  return { name, orig: name, qty, unit, amt, warn, unsure, altAmt: other };
+}
+function rcParse(lines, dict) {
+  // lines: [{text, prices?:[numbers]}]  → { store, date, total, rows, notes }
+  const texts = lines.map((l) => String(l.text || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const date = rcFindDate(texts);
+  const clean = lines.map((l) => ({ text: String(l.text || '').replace(/\s+/g, ' ').trim(), prices: l.prices })).filter((l) => l.text);
+  const safe = clean.filter((l) => !rcIsPrivate(l.text));
+  const store = rcFindStore(safe.map((l) => l.text));
+  // 합계
+  let total = 0, t1 = -1, t2 = -1;
+  safe.forEach((l, i) => {
+    const isT1 = RC_TOTAL1.test(l.text), isT2 = RC_TOTAL2.test(l.text);
+    if (!isT1 && !isT2) return;
+    if (/(부가세|과세|면세|공급가|세\s*액)/.test(l.text) && !isT1) return;
+    const { nums } = rcTrailingNums(l.text.split(/\s+/));
+    const v = nums.length ? Math.abs(nums[nums.length - 1]) : (l.prices && l.prices.length ? Math.abs(l.prices[l.prices.length - 1]) : 0);
+    if (!v) return;
+    if (isT1) { t1 = i; total = v; } else if (t1 < 0) { t2 = i; total = v; }
+  });
+  const stop = t1 >= 0 ? t1 : t2 >= 0 ? t2 : safe.length;
+  let start = safe.findIndex((l) => RC_HEAD.test(l.text)); start = start >= 0 ? start + 1 : 0;
+  const rows = []; let pending = '';
+  for (let i = start; i < stop; i++) {
+    const l = safe[i], text = l.text;
+    if (/(20\d{2}|\d{2})\s*[-./년]\s*\d{1,2}\s*[-./월]\s*\d{1,2}/.test(text) || /\d{1,2}:\d{2}/.test(text)) { pending = ''; continue; }
+    const disc = RC_DISC.test(text);
+    if (!disc && (RC_NOTITEM.test(text) || RC_TOTAL1.test(text) || RC_TOTAL2.test(text))) { pending = ''; continue; }
+    const p = rcParseRow(text, l.prices);
+    if (!p.nums.length && !(p.alt != null)) { pending = hasLetter(p.name) && p.name.length >= 2 ? p.name : ''; continue; }
+    let name = p.name;
+    if (!name && pending) name = pending; pending = '';
+    if (!name || !hasLetter(name)) continue;
+    const nums = p.nums.length ? p.nums : [p.alt];
+    let row = rcBuildRow(name, nums, p.nums.length ? p.alt : null);
+    if (disc) { row.amt = -Math.abs(row.amt); row.unit = 0; row.qty = 1; row.warn = false; row.unsure = false; }
+    if (!row.amt) continue;
+    row.raw = row.name; row.name = row.orig = rcDictFix(row.name, dict || {});
+    if (/\d/.test(row.name) && /[A-Za-z가-힣]/.test(row.name)) row.unsure = true;   // 글자와 숫자가 섞인 이름은 잘못 읽었을 가능성이 큼
+    rows.push(row);
+  }
+  // 합계가 안 맞으면, 가격 열 후보로 바꿔서 맞춰 봅니다
+  const sum = () => rows.reduce((s, r) => s + r.amt, 0);
+  if (total && rows.length && sum() !== total) {
+    for (const r of rows) {
+      const k = r.altAmt; if (k == null) continue;
+      const old = r.amt; r.amt = k; if (sum() === total) { r.warn = !!(r.unit && r.qty * r.unit !== r.amt); break; } r.amt = old;
+    }
+  }
+  return { store, date, total, rows };
+}
+
+/* ---------- 이미지 보정 (캔버스) ---------- */
+function rcCanvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
+function rcFree(c) { if (c && c.width !== undefined) { c.width = 0; c.height = 0; } }
+async function rcLoad(file, maxSide) {
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch (e) {
+    bmp = await new Promise((res, rej) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { URL.revokeObjectURL(u); res(im); }; im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('image')); }; im.src = u; });
+  }
+  const w = bmp.width || bmp.naturalWidth, h = bmp.height || bmp.naturalHeight;
+  const s = Math.min(1, maxSide / Math.max(w, h));
+  const c = rcCanvas(w * s, h * s); const x = c.getContext('2d');
+  x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, c.width, c.height);
+  if (bmp.close) bmp.close();
+  return c;
+}
+function rcGray(c) { // → {g:Uint8Array,w,h}
+  const w = c.width, h = c.height, d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data, g = new Uint8Array(w * h);
+  for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
+  return { g, w, h };
+}
+function rcOtsu(g) {
+  const hist = new Uint32Array(256); for (let i = 0; i < g.length; i++) hist[g[i]]++;
+  let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
+  let sb = 0, wb = 0, best = 0, th = 127; const n = g.length;
+  for (let t = 0; t < 256; t++) { wb += hist[t]; if (!wb) continue; const wf = n - wb; if (!wf) break; sb += t * hist[t]; const mb = sb / wb, mf = (sum - sb) / wf, v = wb * wf * (mb - mf) * (mb - mf); if (v > best) { best = v; th = t; } }
+  return th;
+}
+function rcAdaptive(g, w, h, r, k) { // 지역 평균보다 어두우면 글자(0), 아니면 배경(255)
+  const W = w + 1, ii = new Uint32Array(W * (h + 1));
+  for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { row += g[y * w + x]; ii[(y + 1) * W + x + 1] = ii[y * W + x + 1] + row; } }
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - r), y1 = Math.min(h - 1, y + r);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - r), x1 = Math.min(w - 1, x + r);
+      const cnt = (x1 - x0 + 1) * (y1 - y0 + 1);
+      const m = (ii[(y1 + 1) * W + x1 + 1] - ii[y0 * W + x1 + 1] - ii[(y1 + 1) * W + x0] + ii[y0 * W + x0]) / cnt;
+      out[y * w + x] = g[y * w + x] < m * k ? 0 : 255;
+    }
+  }
+  return out;
+}
+function rcEstimateSkew(g, w, h, paper) { // 글자 줄이 기울어진 각도(도). 줄이 가장 또렷해지는 각도를 찾습니다
+  const bin = rcAdaptive(g, w, h, Math.max(6, Math.round(w / 60)), 0.86), pts = [];
+  const step = 1;
+  for (let y = 0; y < h; y += 1) {
+    let xa = 0, xb = w - 1;
+    if (paper) { if (paper.rmax[y] < 0) continue; const m = Math.round((paper.rmax[y] - paper.rmin[y]) * 0.06) + 2; xa = paper.rmin[y] + m; xb = paper.rmax[y] - m; }  // 종이 안쪽의 글자만 (책상 무늬·테두리 제외)
+    for (let x = xa; x <= xb; x += step) if (bin[y * w + x] === 0) pts.push(x, y);
+  }
+  if (pts.length < 400) return 0;
+  if (pts.length > 160000) { const k = Math.ceil(pts.length / 160000), q = []; for (let i = 0; i < pts.length; i += 2 * k) q.push(pts[i], pts[i + 1]); pts.length = 0; for (const v of q) pts.push(v); }
+  const score = (deg) => {
+    const t = deg * Math.PI / 180, s = Math.sin(t), c = Math.cos(t), off = w * Math.abs(s), bins = new Float64Array(Math.ceil(h * c + off) + 4);
+    for (let i = 0; i < pts.length; i += 2) bins[Math.max(0, Math.round(pts[i + 1] * c - pts[i] * s + off))]++;
+    let v = 0; for (let i = 1; i < bins.length; i++) { const d = bins[i] - bins[i - 1]; v += d * d; } return v;
+  };
+  let best = 0, bs = -1;
+  for (let a = -15; a <= 15; a += 1) { const v = score(a); if (v > bs) { bs = v; best = a; } }
+  for (let a = best - 1; a <= best + 1; a += 0.2) { const v = score(a); if (v > bs) { bs = v; best = a; } }
+  return Math.abs(best) < 0.3 ? 0 : best;
+}
+function rcRotate(c, deg, fill) {
+  const t = -deg * Math.PI / 180, s = Math.abs(Math.sin(t)), co = Math.abs(Math.cos(t));
+  const nw = c.width * co + c.height * s, nh = c.width * s + c.height * co, o = rcCanvas(nw, nh), x = o.getContext('2d');
+  x.fillStyle = `rgb(${fill},${fill},${fill})`; x.fillRect(0, 0, o.width, o.height);
+  x.translate(o.width / 2, o.height / 2); x.rotate(t); x.imageSmoothingQuality = 'high'; x.drawImage(c, -c.width / 2, -c.height / 2);
+  return o;
+}
+function rcCropBox(g, w, h) { // 밝은 종이 덩어리의 상자(비율). 못 찾으면 null
+  const th = rcOtsu(g), seen = new Uint8Array(w * h), stack = [];
+  let bestArea = 0, bx0 = 0, by0 = 0, bx1 = 0, by1 = 0, bpix = null;
+  for (let i = 0; i < g.length; i++) {
+    if (seen[i] || g[i] <= th) continue;
+    let area = 0, x0 = w, y0 = h, x1 = 0, y1 = 0; const pix = []; stack.push(i); seen[i] = 1;
+    while (stack.length) {
+      const p = stack.pop(), x = p % w, y = (p / w) | 0; area++; pix.push(p);
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (x > 0 && !seen[p - 1] && g[p - 1] > th) { seen[p - 1] = 1; stack.push(p - 1); }
+      if (x < w - 1 && !seen[p + 1] && g[p + 1] > th) { seen[p + 1] = 1; stack.push(p + 1); }
+      if (y > 0 && !seen[p - w] && g[p - w] > th) { seen[p - w] = 1; stack.push(p - w); }
+      if (y < h - 1 && !seen[p + w] && g[p + w] > th) { seen[p + w] = 1; stack.push(p + w); }
+    }
+    if (area > bestArea) { bestArea = area; bx0 = x0; by0 = y0; bx1 = x1; by1 = y1; bpix = pix; }
+  }
+  if (!bpix || bestArea < w * h * 0.12 || bestArea > w * h * 0.985) return null;
+  const cols = new Uint32Array(w), rows = new Uint32Array(h), rmin = new Int32Array(h).fill(w), rmax = new Int32Array(h).fill(-1);
+  for (const p of bpix) { const px = p % w, py = (p / w) | 0; cols[px]++; rows[py]++; if (px < rmin[py]) rmin[py] = px; if (px > rmax[py]) rmax[py] = px; }
+  const mc = Math.max(...cols) * 0.2, mr = Math.max(...rows) * 0.2;
+  let x0 = bx0, x1 = bx1, y0 = by0, y1 = by1;
+  while (x0 < x1 && cols[x0] < mc) x0++; while (x1 > x0 && cols[x1] < mc) x1--;
+  while (y0 < y1 && rows[y0] < mr) y0++; while (y1 > y0 && rows[y1] < mr) y1--;
+  if ((x1 - x0) < w * 0.25 || (y1 - y0) < h * 0.25) return null;
+  return { x: x0 / w, y: y0 / h, w: (x1 - x0 + 1) / w, h: (y1 - y0 + 1) / h, rmin, rmax };
+}
+function rcClearBorder(bin, w, h, maxPx) { // 가장자리에 닿은 긴 검은 덩어리(종이 테두리·책상 무늬)를 지웁니다
+  const seen = new Uint8Array(w * h), st = [];
+  const run = (i0) => {
+    const comp = []; let x0 = w, x1 = 0, y0 = h, y1 = 0; st.push(i0); seen[i0] = 1;
+    while (st.length) {
+      const p = st.pop(), x = p % w, y = (p / w) | 0; comp.push(p);
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (x > 0 && !seen[p - 1] && !bin[p - 1]) { seen[p - 1] = 1; st.push(p - 1); }
+      if (x < w - 1 && !seen[p + 1] && !bin[p + 1]) { seen[p + 1] = 1; st.push(p + 1); }
+      if (y > 0 && !seen[p - w] && !bin[p - w]) { seen[p - w] = 1; st.push(p - w); }
+      if (y < h - 1 && !seen[p + w] && !bin[p + w]) { seen[p + w] = 1; st.push(p + w); }
+    }
+    if (Math.max(x1 - x0, y1 - y0) > maxPx) for (const p of comp) bin[p] = 255;
+  };
+  for (let x = 0; x < w; x++) { if (!bin[x] && !seen[x]) run(x); const j = (h - 1) * w + x; if (!bin[j] && !seen[j]) run(j); }
+  for (let y = 0; y < h; y++) { const a = y * w, b = y * w + w - 1; if (!bin[a] && !seen[a]) run(a); if (!bin[b] && !seen[b]) run(b); }
+}
+function rcBlur3(g, w, h) { // 3×3 평균: 사진 잡음을 줄여서 흐린 글자도 덩어리로 잡히게
+  const o = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) { const ya = y > 0 ? y - 1 : y, yb = y < h - 1 ? y + 1 : y; for (let x = 0; x < w; x++) { const xa = x > 0 ? x - 1 : x, xb = x < w - 1 ? x + 1 : x; o[y * w + x] = (g[ya * w + xa] + g[ya * w + x] + g[ya * w + xb] + g[y * w + xa] + g[y * w + x] + g[y * w + xb] + g[yb * w + xa] + g[yb * w + x] + g[yb * w + xb]) / 9; } }
+  return o;
+}
+const rcBinLight = (g, w, h) => rcAdaptive(rcBlur3(g, w, h), w, h, Math.max(8, Math.round(w / 35)), 0.92);
+function rcComponents(bin, w, h) { // 검은 덩어리(연결 성분)의 상자 목록
+  const lab = new Uint8Array(w * h), out = [], st = [];
+  for (let i = 0; i < bin.length; i++) {
+    if (bin[i] !== 0 || lab[i]) continue;
+    let x0 = w, x1 = 0, y0 = h, y1 = 0, n = 0; st.push(i); lab[i] = 1;
+    while (st.length) {
+      const p = st.pop(), x = p % w, y = (p / w) | 0; n++;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (x > 0 && !lab[p - 1] && bin[p - 1] === 0) { lab[p - 1] = 1; st.push(p - 1); }
+      if (x < w - 1 && !lab[p + 1] && bin[p + 1] === 0) { lab[p + 1] = 1; st.push(p + 1); }
+      if (y > 0 && !lab[p - w] && bin[p - w] === 0) { lab[p - w] = 1; st.push(p - w); }
+      if (y < h - 1 && !lab[p + w] && bin[p + w] === 0) { lab[p + w] = 1; st.push(p + w); }
+    }
+    out.push({ x0, y0, x1, y1, n, w: x1 - x0 + 1, h: y1 - y0 + 1 });
+  }
+  return out;
+}
+const rcIsGlyph = (c, lim) => c.h >= Math.max(5, lim * 0.004) && c.h <= lim * 0.05 && c.w <= c.h * 4 && c.n >= 10 && c.n <= c.w * c.h * 0.97; // 글자 크기·모양인 덩어리
+function rcTextHeight(g, w, h) { // 글자 높이(px): 글자 덩어리 높이의 65번째 백분위수
+  const lim = Math.max(w, h);
+  for (const bin of [rcAdaptive(g, w, h, Math.max(8, Math.round(w / 35)), 0.88), rcBinLight(g, w, h)]) {   // 먼저 보통 방식, 안 되면 흐린 글씨용
+    const hs = rcComponents(bin, w, h).filter((c) => rcIsGlyph(c, lim)).map((c) => c.h);
+    if (hs.length >= 15) { hs.sort((a, b) => a - b); return hs[Math.floor(hs.length * 0.65)]; }
+  }
+  return 0;
+}
+function rcTextBox(g, w, h) { // 글자가 모여 있는 영역만 상자로 (책상 무늬·그림자·얼룩 제외). 못 찾으면 null
+  const bin = rcBinLight(g, w, h), lim = Math.max(w, h);
+  const cs = rcComponents(bin, w, h).filter((c) => c.h >= Math.max(5, lim * 0.004) && c.h <= lim * 0.06 && c.w <= c.h * 14 && c.n >= 10);  // 글자·낱말 덩어리
+  if (cs.length < 20) return null;
+  const hm = cs.map((c) => c.h).sort((a, b) => a - b)[Math.floor(cs.length / 2)];
+  cs.sort((a, b) => a.y0 + a.y1 - b.y0 - b.y1);                       // 위→아래로 늘어놓고, 큰 빈틈(글자 12줄 높이)으로 덩어리를 나눔
+  const groups = [[cs[0]]];
+  for (let i = 1; i < cs.length; i++) { const prev = cs[i - 1]; if ((cs[i].y0 + cs[i].y1) / 2 - (prev.y0 + prev.y1) / 2 > hm * 12) groups.push([]); groups[groups.length - 1].push(cs[i]); }
+  const g0 = groups.sort((a, b) => b.length - a.length)[0];
+  if (g0.length < 20) return null;
+  const xs = g0.flatMap((c) => [c.x0, c.x1]).sort((a, b) => a - b), ys = g0.flatMap((c) => [c.y0, c.y1]).sort((a, b) => a - b);
+  const q = (arr, f) => arr[Math.min(arr.length - 1, Math.max(0, Math.floor(arr.length * f)))], m = hm * 4;   // 맨 오른쪽 합계 숫자까지 잘리지 않게 거의 끝까지 포함
+  const x0 = Math.max(0, q(xs, 0.002) - m), x1 = Math.min(w - 1, q(xs, 0.998) + m), y0 = Math.max(0, q(ys, 0.002) - m), y1 = Math.min(h - 1, q(ys, 0.998) + m);
+  return { x: x0 / w, y: y0 / h, w: (x1 - x0 + 1) / w, h: (y1 - y0 + 1) / h };
+}
+/* 사진 한 장 → 인식용 이진 이미지. 순서: 방향·기울기 → 영수증만 자르기 → 글자 높이 맞추기 → 흑백·적응형 이진화 */
+async function rcPrepare(file) {
+  let c = await rcLoad(file, 2600);
+  const small = (() => { const s = 1400 / Math.max(c.width, c.height), t = rcCanvas(c.width * s, c.height * s); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); return t; })();
+  let gs = rcGray(small); const paper0 = rcCropBox(gs.g, gs.w, gs.h);
+  const skew = rcEstimateSkew(gs.g, gs.w, gs.h, paper0);
+  rcFree(small);
+  if (skew) {
+    const ed = (() => { const x = c.getContext('2d', { willReadFrequently: true }); const a = x.getImageData(0, 0, c.width, 1).data; let s = 0; for (let i = 0; i < a.length; i += 4) s += a[i]; return Math.round(s / (a.length / 4)); })();
+    const r = rcRotate(c, skew, ed); rcFree(c); c = r;
+  }
+  const s2 = 360 / Math.max(c.width, c.height), sm = rcCanvas(c.width * s2, c.height * s2); sm.getContext('2d').drawImage(c, 0, 0, sm.width, sm.height);
+  gs = rcGray(sm); rcFree(sm);
+  const box = rcCropBox(gs.g, gs.w, gs.h); let cropped = false;
+  if (box) { const o = rcCanvas(c.width * box.w, c.height * box.h); o.getContext('2d').drawImage(c, c.width * box.x, c.height * box.y, o.width, o.height, 0, 0, o.width, o.height); rcFree(c); c = o; cropped = true; }
+  { // 종이를 못 찾았거나 책상이 같이 찍혔을 때를 위해, 글자가 모인 곳만 한 번 더 자르기
+    const tw = Math.min(2000, c.width), tk = tw / c.width, tm = rcCanvas(tw, c.height * tk); tm.getContext('2d').drawImage(c, 0, 0, tm.width, tm.height);
+    const gt = rcGray(tm); rcFree(tm);
+    const tb = rcTextBox(gt.g, gt.w, gt.h);
+    if (tb && (tb.w < 0.97 || tb.h < 0.97)) { const o = rcCanvas(c.width * tb.w, c.height * tb.h); o.getContext('2d').drawImage(c, c.width * tb.x, c.height * tb.y, o.width, o.height, 0, 0, o.width, o.height); rcFree(c); c = o; cropped = true; }
+  }
+  // 글자 높이 재기 (폭 1000px 기준)
+  const W1 = Math.min(1000, c.width), k1 = W1 / c.width, m = rcCanvas(W1, c.height * k1); m.getContext('2d').drawImage(c, 0, 0, m.width, m.height);
+  const gm = rcGray(m); rcFree(m);
+  const th = rcTextHeight(gm.g, gm.w, gm.h);
+  let scale = th ? (RC_TEXT_PX / th) * k1 : Math.min(4, 1500 / c.width);
+  scale = Math.max(0.2, Math.min(4, scale));
+  const maxPix = 9e6; if (c.width * c.height * scale * scale > maxPix) scale = Math.sqrt(maxPix / (c.width * c.height));
+  const f = rcCanvas(c.width * scale, c.height * scale), fx = f.getContext('2d'); fx.imageSmoothingQuality = 'high'; fx.drawImage(c, 0, 0, f.width, f.height); rcFree(c);
+  const gf = rcGray(f);
+  // 흑백 + 대비 늘리기 + 적응형 이진화
+  const hist = new Uint32Array(256); for (let i = 0; i < gf.g.length; i++) hist[gf.g[i]]++;
+  let acc = 0, lo = 0, hi = 255; for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= gf.g.length * 0.01) { lo = i; break; } }
+  acc = 0; for (let i = 255; i >= 0; i--) { acc += hist[i]; if (acc >= gf.g.length * 0.01) { hi = i; break; } }
+  if (hi - lo > 20) for (let i = 0; i < gf.g.length; i++) gf.g[i] = Math.max(0, Math.min(255, ((gf.g[i] - lo) * 255) / (hi - lo)));
+  const bin = rcAdaptive(gf.g, gf.w, gf.h, Math.round(RC_TEXT_PX * 0.8), 0.9);
+  rcClearBorder(bin, gf.w, gf.h, RC_TEXT_PX * 2.5);
+  const id = f.getContext('2d').createImageData(gf.w, gf.h);
+  for (let i = 0, j = 0; j < bin.length; i += 4, j++) { id.data[i] = id.data[i + 1] = id.data[i + 2] = bin[j]; id.data[i + 3] = 255; }
+  f.getContext('2d').putImageData(id, 0, 0);
+  return { canvas: f, info: { skew: Math.round(skew * 10) / 10, cropped, textPx: th, scale: Math.round(scale * 100) / 100 } };
+}
+
+/* ---------- 인식 엔진 (Tesseract.js, 같은 주소의 /ocr 파일만 사용) ---------- */
+let rcScriptP = null;
+function rcLoadScript() {
+  if (window.Tesseract) return Promise.resolve();
+  if (!rcScriptP) rcScriptP = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = new URL('ocr/tesseract.min.js', location.href).href;
+    s.onload = () => res(); s.onerror = () => { rcScriptP = null; rej(new Error('engine')); }; document.head.appendChild(s);
+  });
+  return rcScriptP;
+}
+const rcHasSimd = () => { try { return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])); } catch (e) { return false; } };
+async function rcCreateWorker(logger) {
+  await rcLoadScript();
+  const base = new URL('ocr/', location.href).href.replace(/\/$/, '');
+  return Tesseract.createWorker(['kor', 'eng'], 1, { workerPath: base + '/worker.min.js', corePath: base + '/core/tesseract-core-' + (rcHasSimd() ? 'simd-' : '') + 'lstm.wasm.js', langPath: base + '/lang', gzip: false, cacheMethod: 'none', logger });
+}
+function rcLinesOf(data) {
+  const out = [];
+  const take = (l) => { if (l && String(l.text || '').trim()) out.push({ text: String(l.text).trim(), bbox: l.bbox || { x0: 0, y0: 0, x1: 0, y1: 0 }, words: l.words || [], conf: l.confidence }); };
+  if (Array.isArray(data.lines)) data.lines.forEach(take);
+  else for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) take(l);
+  return out.sort((a, b) => a.bbox.y0 - b.bbox.y0);
+}
+function rcAvgConf(lines) { let s = 0, n = 0; for (const l of lines) for (const w of l.words) { const k = String(w.text || '').length; s += (w.confidence || 0) * k; n += k; } return n ? s / n : 0; }
+function rcPriceColumn(lines, W) { // 오른쪽 끝에 정렬된 숫자 열의 시작 x (없으면 null)
+  const nums = [];
+  for (const l of lines) for (const w of l.words) { const t = String(w.text || ''); if (/^[\\₩￦-]?[\dOoIl|,.]{3,}원?$/.test(t) && (t.match(/\d/g) || []).length >= 2 && w.bbox) nums.push({ r: w.bbox.x1, l: w.bbox.x0 }); }
+  const cand = nums.filter((n) => n.r > W * 0.45); let best = null;
+  for (const a of cand) {
+    const grp = cand.filter((b) => Math.abs(b.r - a.r) < W * 0.04);
+    if (grp.length >= 3) { const mr = grp.reduce((s, g) => s + g.r, 0) / grp.length; if (!best || grp.length > best.n || (grp.length === best.n && mr > best.mr + W * 0.05)) best = { n: grp.length, mr, l: Math.min(...grp.map((g) => g.l)) }; }  // 숫자가 가장 많이 모인 열(= 금액 열)
+  }
+  if (!best) return null;
+  const x0 = Math.max(0, best.l - RC_TEXT_PX);
+  return W - x0 > W * 0.55 ? null : x0;
+}
+const rcCancelErr = () => Object.assign(new Error('cancel'), { cancel: true });
+async function rcRecognizeShots(files, job, report) {
+  const dict = rcDictLoad(); const all = []; const stats = [], tmp = [];   // tmp: 쓰고 나서 비울 캔버스
+  let worker = null;
+  const step = (frac, msg) => report(Math.min(0.99, frac), msg);
+  const G = (pr) => Promise.race([pr, job.cancelP || new Promise(() => {})]);            // 취소하면 기다리던 작업도 바로 끝냅니다
+  const N = files.length, per = 1 / N;
+  try {
+    step(0, '인식 엔진을 불러오는 중…');
+    let cur = { base: 0, span: 0 };
+    worker = await G(rcCreateWorker((m) => { if (m.status === 'recognizing text') step(cur.base + cur.span * m.progress, cur.msg); else if (/load|init/.test(m.status || '')) step(0.01, '언어 데이터를 불러오는 중…'); }));
+    job.worker = worker; if (job.cancelled) throw rcCancelErr();
+    await G(worker.setParameters({ preserve_interword_spaces: '1', user_defined_dpi: '300' }));
+    for (let n = 0; n < N; n++) {
+      const b0 = n * per, tag = N > 1 ? `${n + 1}/${N}장 ` : '';
+      step(b0 + per * 0.02, tag + '사진 보정 중…');
+      const prep = await G(rcPrepare(files[n])); tmp.push(prep.canvas); if (job.cancelled) throw rcCancelErr();
+      let best = null;
+      for (const [k, psm] of [[0, '4'], [1, '6']]) {
+        await G(worker.setParameters({ tessedit_pageseg_mode: psm, tessedit_char_whitelist: '' }));
+        cur = { base: b0 + per * (0.1 + 0.3 * k), span: per * 0.3, msg: tag + `글자 읽는 중 (방식 ${k + 1}/2)…` };
+        const res = await G(worker.recognize(prep.canvas, {}, { blocks: true, text: true })); if (job.cancelled) throw rcCancelErr();
+        const lines = rcLinesOf(res.data), parsed = rcParse(lines.map((l) => ({ text: l.text })), dict);
+        const ok = parsed.rows.filter((r) => !r.warn).length, sumOk = parsed.total && parsed.rows.reduce((s, r) => s + r.amt, 0) === parsed.total;
+        const q = rcAvgConf(lines) * 0.5 + ok * 6 + (parsed.total ? 10 : 0) + (parsed.date ? 5 : 0) + (sumOk ? 25 : 0);
+        if (!best || q > best.q) best = { q, lines, psm, parsed };
+      }
+      // 가격 열만 잘라서 숫자·콤마만 허용하고 한 번 더 읽기
+      const x0 = rcPriceColumn(best.lines, prep.canvas.width);
+      if (x0 != null) {
+        const pad2 = RC_TEXT_PX, sw = prep.canvas.width - x0, strip = rcCanvas(sw + pad2 * 2, prep.canvas.height + pad2 * 2), sx = strip.getContext('2d');
+        tmp.push(strip); sx.fillStyle = '#fff'; sx.fillRect(0, 0, strip.width, strip.height); sx.drawImage(prep.canvas, x0, 0, sw, prep.canvas.height, pad2, pad2, sw, prep.canvas.height);
+        await G(worker.setParameters({ tessedit_pageseg_mode: '6', tessedit_char_whitelist: '0123456789,' }));
+        cur = { base: b0 + per * 0.75, span: per * 0.22, msg: tag + '가격 열 다시 읽는 중…' };
+        const pr = await G(worker.recognize(strip, {}, { blocks: true })); if (job.cancelled) throw rcCancelErr();
+        const pl = rcLinesOf(pr.data).map((l) => ({ yc: (l.bbox.y0 + l.bbox.y1) / 2 - pad2, h: Math.max(8, l.bbox.y1 - l.bbox.y0), nums: l.text.split(/\s+/).map(rcFixNum).filter((v) => v != null) })).filter((l) => l.nums.length);
+        for (const l of best.lines) {
+          const yc = (l.bbox.y0 + l.bbox.y1) / 2, hit = pl.find((p) => Math.abs(p.yc - yc) < Math.max(p.h, l.bbox.y1 - l.bbox.y0) * 0.6);
+          if (hit) l.prices = hit.nums;
+        }
+        rcFree(strip);
+      }
+      stats.push({ ...prep.info, psm: best.psm, conf: Math.round(rcAvgConf(best.lines)), strip: x0 != null });
+      all.push(best.lines.map((l) => ({ text: l.text, prices: l.prices })));
+      rcFree(prep.canvas);
+    }
+    step(0.99, '품목 정리 중…');
+    // 여러 장: 겹치는 줄(앞 장의 끝 = 뒷 장의 처음)은 한 번만
+    let merged = all[0] || [];
+    for (let n = 1; n < all.length; n++) {
+      const a = merged, b = all[n]; let cut = 0;
+      for (let k = Math.min(8, a.length, b.length); k >= 1; k--) {
+        let same = 0; for (let i = 0; i < k; i++) { const x = rcNorm(a[a.length - k + i].text), y = rcNorm(b[i].text); if (x && y && (x === y || 1 - rcLev(x, y) / Math.max(x.length, y.length) >= 0.8)) same++; }
+        if (same === k && (k >= 2 || /\d{3}/.test(b[0].text))) { cut = k; break; }
+      }
+      merged = a.concat(b.slice(cut));
+    }
+    const parsed = rcParse(merged, dict);
+    parsed.stats = stats;
+    return parsed;
+  } finally {
+    job.worker = null; for (const c of tmp) rcFree(c); tmp.length = 0;
+    if (worker) { try { await worker.terminate(); } catch (e) {} }
+  }
+}
+
+/* ---------- 영수증 화면 (촬영 안내 → 사진 모으기 → 인식 → 확인) ---------- */
+const rc = { el: null, view: '', shots: [], job: null, model: null, warmed: false, warmP: null, input: null };
+const RC_CAM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.5h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg>';
+const RC_TXT = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM8.5 11h7M8.5 15h5"/></svg>';
+const rcMoney = (n) => (Number.isFinite(n) ? n.toLocaleString('ko-KR') : '');
+const rcInt = (s) => { const t = String(s).replace(/[^\d-]/g, ''); const n = Number(t); return t === '' || t === '-' || !Number.isFinite(n) ? 0 : n; };
+
+function rcWarm() { // 처음 한 번 받아 두면 서비스워커가 캐시해서 다음부터는 오프라인에서도 됩니다 (안내 화면을 보는 동안 미리 받기)
+  if (rc.warmed || !navigator.onLine) return; rc.warmed = true;
+  rc.warmP = (async () => { for (const f of RC_FILES) { try { const r = await fetch(new URL(f, location.href).href); await r.blob(); } catch (e) { rc.warmed = false; return; } } })();
+}
+function rcCleanup() { // 사진·캔버스·인식 결과를 메모리에서 지웁니다
+  for (const s of rc.shots) { if (s.url) URL.revokeObjectURL(s.url); s.file = null; }
+  rc.shots = []; rc.model = null; rc.job = null;
+  if (rc.input) { rc.input.onchange = null; rc.input.remove(); rc.input = null; }
+  const ta = rc.el && rc.el.querySelector('#rcPaste'); if (ta) ta.value = '';
+}
+function rcClose() {
+  if (rc.job) rc.job.cancel();
+  rcCleanup();
+  if (rc.el) { rc.el.remove(); rc.el = null; }
+  rc.view = '';
+}
+function rcOpen(kind) {
+  if (rc.el) return;
+  const scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-label="영수증"></div>';
+  document.body.appendChild(scrim); rc.el = scrim;
+  scrim.addEventListener('click', rcClick); scrim.addEventListener('input', rcInput); scrim.addEventListener('change', rcInput);
+  if (kind === 'paste') rcShow('paste'); else { rcWarm(); rcShow('guide'); }
+}
+const rcSheet = () => rc.el && rc.el.querySelector('.sheet');
+const rcTop = (title, left = '닫기') => `<div class="top"><button data-rc="close">${left}</button><b>${title}</b><span></span></div>`;
+function rcShow(view) {
+  rc.view = view; const sh = rcSheet(); if (!sh) return;
+  if (view === 'guide') {
+    sh.innerHTML = rcTop('영수증 촬영') + `
+      <ul class="rc-tips">
+        <li><b>평평하게 펴기</b><span>구겨지거나 말린 곳이 없게 책상에 펴 주세요.</span></li>
+        <li><b>밝은 곳</b><span>어두우면 글자가 흐려져요. 플래시보다는 밝은 방이 좋아요.</span></li>
+        <li><b>그림자 없이</b><span>폰 그림자가 영수증에 지지 않게 비스듬히 찍어요.</span></li>
+        <li><b>화면에 꽉 차게</b><span>영수증 폭이 화면을 채우게, 똑바로 위에서 찍어요.</span></li>
+      </ul>
+      <p class="hint">긴 영수증은 위·아래로 나눠 여러 장 찍어도 돼요. 조금씩 겹치게 찍으면 이어 붙여 읽어요.</p>
+      <p class="hint">🔒 사진은 이 기기 안에서만 읽고 어디에도 보내지 않아요. 읽은 뒤에는 바로 지워요.</p>
+      <button class="btn" data-rc="pick">${RC_CAM} 촬영하기</button>
+      <button class="btn sec" data-rc="paste">텍스트 붙여넣기</button>`;
+  } else if (view === 'shots') {
+    sh.innerHTML = rcTop('찍은 사진 ' + rc.shots.length + '장') + `
+      <div class="rc-thumbs">${rc.shots.map((s, i) => `<div class="rc-th"><img alt="사진 ${i + 1}" src="${s.url}"><button data-rc="rm" data-i="${i}" aria-label="사진 ${i + 1} 지우기">✕</button><span>${i + 1}</span></div>`).join('')}</div>
+      <p class="hint">긴 영수증이면 이어지는 부분을 한 장 더 찍어 주세요. (조금 겹치게)</p>
+      <button class="btn" data-rc="run">글자 읽기 시작</button>
+      <button class="btn sec" data-rc="pick">${RC_CAM} 한 장 더 찍기</button>`;
+  } else if (view === 'busy') {
+    sh.innerHTML = rcTop('읽는 중', '') + `
+      <div class="rc-busy"><div class="rc-bar"><i id="rcBar" style="width:2%"></i></div><p id="rcMsg" class="hint" aria-live="polite">준비 중…</p>
+      <p class="hint">처음에는 언어 데이터(약 30MB)를 받느라 오래 걸려요. 이후에는 이 기기에 저장돼서 오프라인에서도 돼요.</p></div>
+      <button class="btn danger" data-rc="cancel">취소</button>`;
+  } else if (view === 'paste') {
+    sh.innerHTML = rcTop('텍스트 붙여넣기') + `
+      <p class="hint" style="margin-top:0">아이폰 라이브 텍스트(카메라 앱 → 텍스트 스캔)로 복사했거나 전자영수증의 글자를 붙여 넣으세요.</p>
+      <textarea id="rcPaste" class="rc-ta" rows="9" placeholder="여기에 붙여넣기" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+      <button class="btn" data-rc="parse">품목 추출</button>`;
+    setTimeout(() => { const t = $('#rcPaste', sh); if (t) t.focus(); }, 50);
+  } else if (view === 'confirm') rcDrawConfirm();
+}
+function rcPick() {
+  if (rc.input) { rc.input.onchange = null; rc.input.remove(); }
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment'); inp.style.display = 'none';
+  inp.onchange = () => { const f = inp.files && inp.files[0]; inp.remove(); rc.input = null; if (!f || !rc.el) return; rc.shots.push({ file: f, url: URL.createObjectURL(f) }); rcShow('shots'); };
+  document.body.appendChild(inp); rc.input = inp; inp.click();
+}
+async function rcRun() {
+  if (!rc.shots.length) return;
+  const job = { cancelled: false, worker: null };
+  job.cancelP = new Promise((_, rej) => { job.cancel = () => { if (job.cancelled) return; job.cancelled = true; if (job.worker) { try { job.worker.terminate(); } catch (e) {} } rej(rcCancelErr()); }; });
+  job.cancelP.catch(() => {}); rc.job = job; rcShow('busy');
+  const bar = () => $('#rcBar', rc.el), msg = () => $('#rcMsg', rc.el);
+  try {
+    if (rc.warmP) { const t = msg(); if (t) t.textContent = '언어 데이터를 받는 중…'; await Promise.race([rc.warmP, job.cancelP]); rc.warmP = null; }  // 미리 받던 중이면 끝날 때까지 (중복 다운로드 방지)
+    const parsed = await rcRecognizeShots(rc.shots.map((s) => s.file), job, (p, m) => { if (job.cancelled || !rc.el) return; const b = bar(), t = msg(); if (b) b.style.width = Math.max(2, Math.round(p * 100)) + '%'; if (t) t.textContent = m + ' ' + Math.round(p * 100) + '%'; });
+    if (!rc.el || job.cancelled) return;
+    for (const s of rc.shots) { if (s.url) URL.revokeObjectURL(s.url); s.file = null; s.url = ''; } rc.shots = []; // 사진은 여기서 폐기
+    if (rc.job === job) rc.job = null; rcStartConfirm(parsed, parsed.stats);
+  } catch (e) {
+    if (rc.job === job) rc.job = null;
+    if (!rc.el || (e && e.cancel)) return;                                   // 취소: 화면은 이미 사진 목록으로 돌아갔음
+    rcShow(rc.shots.length ? 'shots' : 'guide');
+    toast(/engine|fetch|network|load|Failed|NetworkError/i.test(String(e && (e.message || e))) ? '인식 엔진을 불러오지 못했어요. 처음 한 번은 인터넷이 필요해요' : '읽지 못했어요. 다시 찍어 보세요');
+  }
+}
+function rcSuggest(store) { // 같은 가게로 저장한 적이 있으면 그때의 카테고리·결제 방식
+  const k = rcNorm(store); if (!k) return null;
+  const hit = liveItems().filter((i) => i.type === 'expense' && rcNorm(i.memo) === k).sort((a, b) => b.updated - a.updated)[0];
+  return hit ? { cat: hit.cat, pay: hit.pay || '' } : null;
+}
+function rcStartConfirm(parsed, stats) {
+  const sug = rcSuggest(parsed.store), cats = liveCats('expense');
+  const rows = parsed.rows.map((r) => ({ ...r }));
+  rc.model = { store: parsed.store || '', date: parsed.date || todayStr(), dateFound: !!parsed.date, total: parsed.total || rows.reduce((s, r) => s + r.amt, 0), totalFound: !!parsed.total, rows,
+    cat: sug && catById(sug.cat) && !catById(sug.cat).deleted ? sug.cat : (cats[0] ? cats[0].id : null), pay: sug ? sug.pay : defaultPay('expense'), stats: stats || null };
+  rcShow('confirm');
+}
+const rcSumRows = () => rc.model.rows.reduce((s, r) => s + (Number(r.amt) || 0), 0);
+function rcRowWarn(r) { return !!((r.unit && r.qty && r.qty * r.unit !== r.amt) || r.warn || r.unsure); }
+function rcDrawConfirm() {
+  const m = rc.model, sh = rcSheet(); if (!m || !sh) return;
+  const cats = liveCats('expense'), pays = livePays();
+  sh.innerHTML = rcTop('영수증 확인') + `
+    <p id="rcBanner" class="rc-banner" role="status"></p>
+    <div class="group">
+      <label class="row" for="rcStore"><span class="lab">가게</span><input id="rcStore" type="text" maxlength="100" autocomplete="off" enterkeyhint="done" value="${esc(m.store)}" placeholder="가게 이름"></label>
+      <label class="row daterow"><span class="lab">날짜${m.dateFound ? '' : ' (못 찾아 오늘로)'}</span><span class="val" id="rcDateTxt">${esc(dateLong(m.date))}</span><input id="rcDate" type="date" value="${esc(m.date)}" aria-label="날짜"></label>
+      <label class="row" for="rcTotal"><span class="lab">합계${m.totalFound ? '' : ' (못 찾아 품목 합)'}</span><input id="rcTotal" type="text" inputmode="numeric" autocomplete="off" enterkeyhint="done" value="${esc(rcMoney(m.total))}"></label>
+    </div>
+    <p class="gh">품목 <span class="rc-n" id="rcCount">${m.rows.length}</span>개 · 내용을 눌러 고칠 수 있어요</p>
+    <div class="group" id="rcRows">${m.rows.map(rcRowHtml).join('')}<button class="row act" data-rc="add">+ 품목 추가</button></div>
+    <p id="rcSum" class="hint" style="margin-top:-.75rem"></p>
+    <p class="gh">카테고리</p>
+    <div class="group pad"><div class="chips">${cats.map((c) => `<button class="chip" data-rc="cat" data-id="${esc(c.id)}" aria-pressed="${c.id === m.cat}">${esc(c.name)}</button>`).join('')}</div></div>
+    ${pays.length ? `<p class="gh">결제 방식</p><div class="group pad"><div class="chips">${pays.map((p) => `<button class="chip" data-rc="pay" data-id="${esc(p.id)}" aria-pressed="${p.id === m.pay}">${esc(p.name)}</button>`).join('')}</div></div>` : ''}
+    <button class="btn" data-rc="save">확인 — 내역으로 저장</button>`;
+  rcRefresh();
+}
+function rcRowHtml(r, i) {
+  return `<div class="rc-row${rcRowWarn(r) ? ' warn' : ''}" data-i="${i}">
+    <div class="rc-r1"><input class="rc-name" data-f="name" type="text" maxlength="40" autocomplete="off" enterkeyhint="done" value="${esc(r.name)}" aria-label="품목명" placeholder="품목명"><button class="rc-x" data-rc="del" data-i="${i}" aria-label="품목 지우기">✕</button></div>
+    <div class="rc-r2"><label>수량<input data-f="qty" type="text" inputmode="numeric" value="${esc(String(r.qty))}"></label><label>단가<input data-f="unit" type="text" inputmode="numeric" value="${esc(r.unit ? rcMoney(r.unit) : '')}"></label><label>금액<input data-f="amt" type="text" inputmode="numeric" value="${esc(rcMoney(r.amt))}"></label></div>
+  </div>`;
+}
+function rcRefresh() { // 입력 중에는 칸을 다시 그리지 않고 표시만 갱신
+  const m = rc.model, sh = rcSheet(); if (!m || !sh) return;
+  const sum = rcSumRows(), diff = sum - m.total, ban = $('#rcBanner', sh), sm = $('#rcSum', sh), cnt = $('#rcCount', sh);
+  if (cnt) cnt.textContent = m.rows.length;
+  sh.querySelectorAll('.rc-row').forEach((el) => { const r = m.rows[Number(el.dataset.i)]; if (r) el.classList.toggle('warn', rcRowWarn(r)); });
+  const bad = m.rows.filter(rcRowWarn).length, msgs = [];
+  if (m.rows.length && diff !== 0) msgs.push(`품목 합계 ${won(sum)}이 영수증 합계 ${won(m.total)}와 ${won(Math.abs(diff))} 달라요. <button data-rc="fit">합계를 ${won(sum)}으로</button>`);
+  if (bad) msgs.push(`빨간 테두리 ${bad}줄은 수량×단가와 금액이 안 맞거나 읽기가 불확실해요. 영수증과 비교해 고쳐 주세요.`);
+  if (!m.rows.length) msgs.push('품목을 찾지 못했어요. 합계만 저장하거나 + 품목 추가로 직접 넣을 수 있어요.');
+  if (ban) { ban.innerHTML = msgs.join('<br>'); ban.style.display = msgs.length ? '' : 'none'; }
+  if (sm) sm.textContent = m.rows.length ? `품목 합계 ${won(sum)}` : '';
+}
+function rcInput(e) {
+  const t = e.target, m = rc.model;
+  if (rc.view !== 'confirm' || !m) return;
+  if (t.id === 'rcStore') m.store = t.value;
+  else if (t.id === 'rcDate') { m.date = t.value; const dt = $('#rcDateTxt', rc.el); if (dt && DATE_RE.test(m.date)) dt.textContent = dateLong(m.date); }
+  else if (t.id === 'rcTotal') { m.total = rcInt(t.value); t.value = m.total ? rcMoney(m.total) : ''; rcRefresh(); }
+  else if (t.dataset.f) {
+    const row = t.closest('.rc-row'), r = m.rows[Number(row.dataset.i)]; if (!r) return;
+    if (t.dataset.f === 'name') r.name = t.value;
+    else {
+      const v = rcInt(t.value); t.value = t.dataset.f === 'qty' ? (v ? String(v) : '') : (v ? rcMoney(v) : '');
+      r[t.dataset.f] = v;
+      if (t.dataset.f !== 'amt' && r.qty && r.unit) { r.amt = r.qty * r.unit; const a = $('[data-f=amt]', row); if (a) a.value = rcMoney(r.amt); }
+      r.warn = false; r.unsure = false;
+    }
+    rcRefresh();
+  }
+}
+function rcClick(e) {
+  if (e.target.id === 'rcDate') { try { if (e.target.showPicker) e.target.showPicker(); } catch (_) {} return; }
+  const b = e.target.closest('button[data-rc]'); if (!b) { if (e.target === rc.el && rc.view !== 'busy') rcClose(); return; }
+  const a = b.dataset.rc, m = rc.model;
+  if (a === 'close') { if (rc.view === 'confirm' && m && (m.rows.length || m.total) && !confirm('읽은 내용을 버리고 닫을까요?')) return; rcClose(); }
+  else if (a === 'pick') rcPick();
+  else if (a === 'paste') rcShow('paste');
+  else if (a === 'rm') { const s = rc.shots.splice(Number(b.dataset.i), 1)[0]; if (s && s.url) URL.revokeObjectURL(s.url); rcShow(rc.shots.length ? 'shots' : 'guide'); }
+  else if (a === 'run') rcRun();
+  else if (a === 'cancel') { if (rc.job) rc.job.cancel(); rc.job = null; rcShow(rc.shots.length ? 'shots' : 'guide'); }
+  else if (a === 'parse') {
+    const ta = $('#rcPaste', rc.el), text = ta ? ta.value : ''; if (ta) ta.value = '';
+    if (!text.trim()) return toast('붙여넣은 글자가 없어요');
+    const parsed = rcParse(text.split(/\r?\n/).map((t) => ({ text: t })), rcDictLoad()); rcStartConfirm(parsed, null);
+  }
+  else if (!m) return;
+  else if (a === 'del') { m.rows.splice(Number(b.dataset.i), 1); rcDrawConfirm(); }
+  else if (a === 'add') { m.rows.push({ name: '', orig: '', qty: 1, unit: 0, amt: 0, warn: false, unsure: false }); rcDrawConfirm(); const ins = rc.el.querySelectorAll('.rc-name'); if (ins.length) ins[ins.length - 1].focus(); }
+  else if (a === 'fit') { m.total = rcSumRows(); const t = $('#rcTotal', rc.el); if (t) t.value = rcMoney(m.total); rcRefresh(); }
+  else if (a === 'cat') { m.cat = b.dataset.id; rc.el.querySelectorAll('[data-rc=cat]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }
+  else if (a === 'pay') { m.pay = m.pay === b.dataset.id ? '' : b.dataset.id; rc.el.querySelectorAll('[data-rc=pay]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.id === m.pay))); }
+  else if (a === 'save') rcSave();
+}
+function rcSave() {
+  const m = rc.model; if (!m) return;
+  const total = m.total || rcSumRows();
+  if (!(total > 0)) return toast('합계 금액을 입력하세요');
+  if (!m.cat) return toast('카테고리를 선택하세요');
+  if (!DATE_RE.test(m.date)) return toast('날짜를 선택하세요');
+  const lines = m.rows.map((r) => ({ name: rcScrub(r.name).trim().slice(0, 40), qty: Math.max(1, Math.round(Number(r.qty) || 1)), price: Math.round(Number(r.amt) || 0) })).filter((l) => l.name && l.price);
+  const rec = { id: uid(), type: 'expense', amount: total, cat: m.cat, date: m.date, memo: rcScrub(m.store).trim().slice(0, 100), updated: Date.now(), deleted: false };
+  if (isOther(m.cat)) rec.catText = catById(m.cat).name;
+  if (m.pay && payById(m.pay)) { rec.pay = payById(m.pay).id; if (payById(rec.pay).card) { try { localStorage.setItem('ledger.lastCard', rec.pay); } catch (e) {} } }
+  if (lines.length) rec.lines = lines;
+  // 고친 품목명은 이 기기의 사전에만 기억 (동기화 안 함)
+  const dict = rcDictLoad(); let touched = false;
+  for (const r of m.rows) { const o = rcNorm(r.raw || r.orig), n = rcScrub(r.name).trim(); if (o && n && o !== rcNorm(n)) { dict[o] = n; touched = true; } }
+  if (touched) rcDictSave(dict);
+  data.items.push(rec); changed();
+  rcClose(); toast('영수증을 저장했습니다'); render();
+}
+
 /* ===================== 입력 폼 (입력 탭 + 수정 시트 공용) ===================== */
 function mountForm(el, item, { onSave, onDelete }) {
   const f = { type: item ? item.type : 'expense', amount: item ? item.amount : '', cat: item ? item.cat : null,
@@ -542,7 +1288,10 @@ function mountForm(el, item, { onSave, onDelete }) {
       (others.map(chip).join('') || (grouped ? '' : '<span class="hint" style="margin:0">설정에서 결제 방식을 추가하세요.</span>')) + '</div></div>' +
       (grouped && isCard ? `<div class="row chiprow"><span class="lab">카드 선택</span><div class="chips scroll" role="group" aria-label="카드 선택">${cards.map(chip).join('')}</div></div>` : '') +
       (isCard ? `<label class="row"><span class="lab">카드 실적에서 제외</span><input type="checkbox" class="switch" id="fNoPerf" ${f.noPerf ? 'checked' : ''}></label>` : '');
+    const rcBtns = item ? '' : `<div class="group rcbar"><button class="row act" data-rc="shoot">${RC_CAM}영수증 촬영</button><button class="row act" data-rc="paste">${RC_TXT}텍스트 붙여넣기</button></div>`;
+    const lineRows = item && item.lines && item.lines.length ? `<p class="gh">품목 ${item.lines.length}개</p><div class="group linesgrp">${item.lines.map((l) => `<div class="ln"><span class="nm">${esc(l.name)}</span><span class="q">${l.qty > 1 ? '× ' + l.qty : ''}</span><span class="num">${won(l.price)}</span></div>`).join('')}</div>` : '';
     el.innerHTML = `
+      ${rcBtns}
       <label class="gh" for="fAmt">금액</label>
       <div class="hero"><span class="cur" aria-hidden="true">₩</span><input id="fAmt" class="amount num" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" placeholder="0" value="${fmtAmt(f.amount)}"></div>
       <div class="seg" role="group" aria-label="구분">
@@ -557,6 +1306,7 @@ function mountForm(el, item, { onSave, onDelete }) {
         ${payRows}
         <label class="row" for="fMemo"><span class="lab">메모</span><input id="fMemo" type="text" maxlength="100" enterkeyhint="done" autocomplete="off" placeholder="선택 사항" value="${esc(f.memo)}"></label>
       </div>
+      ${lineRows}
       <button class="btn" data-save>${item ? '수정 저장' : '저장'}</button>
       ${item ? '<button class="btn danger" data-del>삭제</button>' : ''}`;
     el.querySelectorAll('.chips.scroll').forEach((x, k) => { if (keep[k]) x.scrollLeft = keep[k]; });
@@ -569,6 +1319,7 @@ function mountForm(el, item, { onSave, onDelete }) {
     else if (b.dataset.cat) { f.cat = b.dataset.cat; f.catText = ''; draw(); }
     else if ('paygroup' in b.dataset) { const on = !!(payById(f.pay) && payById(f.pay).card); f.pay = on ? '' : defaultPay('expense'); f.noPerf = false; draw(); }
     else if (b.dataset.pay) { f.pay = f.pay === b.dataset.pay ? '' : b.dataset.pay; f.noPerf = false; draw(); }
+    else if (b.dataset.rc) rcOpen(b.dataset.rc === 'paste' ? 'paste' : 'guide');
     else if ('save' in b.dataset) save();
     else if ('del' in b.dataset) { if (confirm('이 내역을 삭제할까요?')) onDelete(); }
   };
