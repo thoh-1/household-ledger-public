@@ -244,6 +244,19 @@ input.switch:checked::after{transform:translateX(1.25rem)}
 .rc-r2 label{display:flex;flex-direction:column;font-size:.75rem;color:var(--sub);gap:.125rem}
 .rc-r2 input{min-height:var(--tap);width:100%;border:0;border-radius:8px;background:var(--fill);color:var(--text);font-size:max(1rem,16px);padding:0 .5rem;text-align:right;outline:none;font-variant-numeric:tabular-nums}
 .rc-n{font-variant-numeric:tabular-nums}
+.rc-row.q{border-left-color:#ff9500}
+.rc-catwrap{margin-top:.25rem}
+.rc-cat{min-height:var(--tap);display:inline-flex;align-items:center;gap:.375rem;padding:0 .75rem;border-radius:999px;background:var(--fill);color:var(--text);font-size:.875rem;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.rc-cat i{width:.625rem;height:.625rem;border-radius:50%;flex:none}
+.rc-cat b{color:#ff9500;font-size:1.125rem;line-height:1}
+.rc-cat.ask{background:rgba(255,149,0,.18);box-shadow:inset 0 0 0 1.5px #ff9500;font-weight:600}
+.rc-cat.none{background:transparent;box-shadow:inset 0 0 0 1.5px var(--sep);color:var(--sub)}
+.rc-pick{display:flex;flex-wrap:wrap;gap:.375rem;margin-top:.25rem}
+.rc-pick .chip{min-height:var(--tap);padding:0 .75rem;font-size:.875rem}
+.rc-why{display:block;margin:.125rem 0 .25rem;font-size:.8125rem;color:var(--sub);line-height:1.4}
+.sugrow{align-items:center;gap:.5rem;flex-wrap:wrap}
+.sugrow .why{flex-basis:100%;font-size:.8125rem;color:var(--sub);line-height:1.4}
+.linesgrp .ln .ct{font-size:.75rem;align-self:center;white-space:nowrap}
 .rc-r3{display:flex;align-items:center;gap:.5rem;margin-top:.375rem;font-size:.8125rem;color:var(--sub)}
 .rc-tax{min-height:var(--tap);min-width:var(--tap);padding:0 .75rem;border-radius:999px;background:var(--fill);color:var(--sub);font-size:.8125rem;font-weight:600}
 .rc-tax[aria-pressed=true]{background:rgba(0,122,255,.14);color:var(--accent)}
@@ -313,7 +326,12 @@ const DEFAULT_INC = ['급여', '용돈', '기타수입'];
 
 function defaultCats() { // 기기마다 같은 id를 써서 동기화 때 중복되지 않게 함
   return [...DEFAULT_EXP.map((n, i) => ({ id: 'def-e' + i, name: n, type: 'expense', updated: 1, deleted: false })),
-          ...DEFAULT_INC.map((n, i) => ({ id: 'def-i' + i, name: n, type: 'income', updated: 1, deleted: false }))];
+          ...DEFAULT_INC.map((n, i) => ({ id: 'def-i' + i, name: n, type: 'income', updated: 1, deleted: false })),
+          LIFE_CAT()];
+}
+const LIFE_CAT = () => ({ id: 'def-e8', name: '생활용품', type: 'expense', updated: 1, deleted: false, order: 3.5 }); // 쇼핑 다음 자리
+function ensureLifeCat() { // 자동 분류에 쓰는 '생활용품'이 (지운 것까지 포함해) 한 번도 없으면 기본 카테고리로 추가
+  if (!data.cats.some((c) => c.type === 'expense' && c.name === '생활용품')) data.cats.push(LIFE_CAT());
 }
 const DEFAULT_PAY = ['카드', '현금', '계좌이체', '간편결제', '기타'];
 function defaultPays() { return DEFAULT_PAY.map((n, i) => ({ id: 'def-p' + i, name: n, updated: 1, deleted: false })); }
@@ -342,7 +360,7 @@ function normItem(x) {
   if (x.catText) o.catText = String(x.catText); // 선택 필드: 카테고리 '기타' 직접 입력
   if (x.pay) o.pay = String(x.pay);              // 선택 필드: 결제 방식
   if (x.noPerf === true) o.noPerf = true;        // 선택 필드: 카드 실적 제외
-  if (Array.isArray(x.lines)) {                  // 선택 필드: 영수증 품목 [{name, qty, price(=금액)}]
+  if (Array.isArray(x.lines)) {                  // 선택 필드: 영수증 품목 [{name, qty, price(=금액), cat?}]
     const ls = x.lines.map(normLine).filter(Boolean).slice(0, 200);
     if (ls.length) o.lines = ls;
   }
@@ -353,7 +371,9 @@ function normLine(l) {
   const price = Math.round(Number(l.price)), qty = Math.round(Number(l.qty));
   const name = String(l.name ?? '').trim().slice(0, 60);
   if (!name || !Number.isFinite(price)) return null;
-  return { name, qty: Number.isFinite(qty) && qty > 0 ? qty : 1, price };
+  const o = { name, qty: Number.isFinite(qty) && qty > 0 ? qty : 1, price };
+  if (l.cat) o.cat = String(l.cat).slice(0, 60);   // 선택 필드: 품목 카테고리 id (자동 분류)
+  return o;
 }
 function normCat(x) {
   if (!x || typeof x.id !== 'string' || !x.id || typeof x.name !== 'string' || !['income', 'expense'].includes(x.type)) return null;
@@ -382,6 +402,7 @@ let data = (() => {
   try { const d = JSON.parse(localStorage.getItem(LS_DATA)); if (d && d.v === 1) { const n = normData(d); if (!Array.isArray(d.pays)) n.pays = defaultPays(); return n; } } catch (e) {}
   return { v: 1, items: [], cats: defaultCats(), pays: defaultPays(), settles: [] };
 })();
+ensureLifeCat();
 let rev = 0;
 function persist() { try { localStorage.setItem(LS_DATA, JSON.stringify(data)); } catch (e) { toast('저장 공간이 부족합니다'); } }
 function changed() { rev++; persist(); scheduleSync(1500); }
@@ -513,7 +534,7 @@ function updateSyncUI() {
 }
 
 /* ===================== UI 기본 ===================== */
-const state = { payFilter: '', catFilter: '', tab: 'input', ym: ymNow(), sumType: 'expense', period: 'month', wk: '' };
+const state = { byLine: (() => { try { return localStorage.getItem('ledger.sumByLine') === '1'; } catch (e) { return false; } })(), payFilter: '', catFilter: '', tab: 'input', ym: ymNow(), sumType: 'expense', period: 'month', wk: '' };
 /* 주 단위(월요일 시작) 도우미 */
 const parseD = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const fmtD = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -571,6 +592,134 @@ function fmtMoneyInput(t) { // 천 단위 콤마 자동 (커서 위치 유지), 
   t.setSelectionRange(pos, pos);
   return n;
 }
+/* ===================== 자동 분류 (기기 안에서만) =====================
+   - 분류 모델은 저장하지 않습니다. 앱을 열 때와 내역을 저장할 때 data.json의 기존 내역으로 그 자리에서 다시 학습합니다.
+     (그래서 기기끼리 따로 동기화할 것이 없습니다.)
+   - 순서: ① 같은 품목명 최근 분류 → ② 나이브 베이즈(글자 2·3-gram + 가게) → ③ 기본 키워드 사전. 학습 데이터가 20개 미만이면 ③을 ②보다 먼저.
+   - 확률 0.7 이상은 자동 지정, 0.4~0.7은 추천만("?"), 0.4 미만은 미분류. 삭제된 카테고리는 쓰지도 배우지도 않습니다. */
+const LS_AUTOCAT = 'ledger.autoCat', LS_AUTOCAT_STATS = 'ledger.autoCatStats', LS_SUMLINE = 'ledger.sumByLine';
+const CLS_AUTO = 0.7, CLS_ASK = 0.4, CLS_MIN = 20, CLS_STORE_W = 0.5;
+const CLS_SEED = [ // [카테고리 이름, 키워드…] — 이름이 같은 (지우지 않은) 지출 카테고리가 있을 때만 씁니다
+  ['식비', '우유 샐러드 루꼴라 상추 채소 야채 양파 감자 고구마 당근 마늘 대파 파프리카 오이 토마토 브로콜리 버섯 과일 사과 바나나 귤 오렌지 포도 수박 딸기 블루베리 고기 삼겹 목살 소고기 돼지 닭 계란 달걀 햄 소시지 베이컨 생선 고등어 연어 새우 오징어 멸치 참치 두부 콩나물 김치 조미김 라면 국수 파스타 냉면 만두 떡 쌀 밥 반찬 곰탕 갈비탕 설렁탕 국밥 찌개 카레 도시락 샌드위치 치즈 요거트 요구르트 두유 식빵 빵 밀키트 식당 한식 중식 일식 치킨 피자 햄버거 족발 보쌈 김밥 분식 떡볶이'],
+  ['카페·간식', '커피 라떼 아메리카노 카푸치노 에스프레소 모카 마키아토 프라푸치노 스무디 에이드 아이스티 유자차 녹차 홍차 허브티 밀크티 음료 주스 콜라 사이다 탄산 과자 스낵 초콜릿 초코 쿠키 케이크 머핀 마카롱 도넛 와플 크로와상 스콘 젤리 사탕 캔디 아이스크림 빙수 팝콘 견과 크래커 감자칩'],
+  ['생활용품', '휴지 화장지 티슈 물티슈 키친타월 키친타올 세제 세탁 섬유유연제 유연제 샴푸 린스 컨디셔너 트리트먼트 바디워시 바디로션 비누 핸드워시 치약 칫솔 가글 면도 생리대 기저귀 수세미 행주 쓰레기봉투 종량제 봉투 지퍼백 호일 건전지 전구 방향제 탈취제 제습제 살충제 락스 걸레 청소 고무장갑 빨래 옷걸이'],
+  ['교통', '주유 휘발유 경유 엘피지 택시 버스 지하철 전철 기차 ktx srt 고속버스 시외버스 톨게이트 하이패스 통행료 주차 따릉이 항공 티머니 교통카드'],
+  ['의료', '약국 병원 의원 처방 진료 치과 한의원 안과 피부과']
+].map(([c, k]) => [c, k.split(' ')]);
+const clsOn = () => { try { return localStorage.getItem(LS_AUTOCAT) !== '0'; } catch (e) { return true; } };
+const clsKey = (s) => String(s || '').toLowerCase().replace(/\s+/g, '');                 // 공백 제거 + 소문자
+const clsLetters = (s) => String(s || '').toLowerCase().replace(/[^가-힣a-z]/g, '');       // 숫자·용량·기호 제외
+const clsHan = (w) => { const c = String(w).trim().slice(-1); if (!c) return 0; const k = c.charCodeAt(0); return k >= 0xAC00 && k <= 0xD7A3 ? ((k - 0xAC00) % 28 === 0 ? 1 : (k - 0xAC00) % 28 === 8 ? 2 : 3) : 1; };
+const clsIGa = (w) => (clsHan(w) === 3 || clsHan(w) === 2 ? '이' : '가');
+const clsEulReul = (w) => (clsHan(w) >= 2 ? '을' : '를');
+const clsRo = (w) => (clsHan(w) === 3 ? '으로' : '로');
+function clsFeats(name, store) { // 글자 2-gram·3-gram + 가게 이름
+  const t = clsLetters(name), f = new Set();
+  if (t.length === 1) f.add(t);
+  for (let n = 2; n <= 3; n++) for (let i = 0; i + n <= t.length; i++) f.add(t.slice(i, i + n));
+  const s = clsKey(store).replace(/[^가-힣a-z0-9]/g, ''); if (s.length >= 2) f.add('@' + s);
+  return f;
+}
+function clsBuild(samples) { // samples: [{name, store, cat, t}] → 모델
+  const M = { n: samples.length, exact: new Map(), cc: new Map(), V: 0 }, vocab = new Set();
+  const sorted = samples.slice().sort((a, b) => a.t - b.t);
+  for (const s of sorted) {
+    const k = clsKey(s.name); if (k) M.exact.set(k, { cat: s.cat, name: s.name });        // 나중 것이 이긴다 = 가장 최근 분류
+    let c = M.cc.get(s.cat); if (!c) M.cc.set(s.cat, (c = { docs: 0, tot: 0, f: new Map() }));
+    c.docs++;
+    for (const f of clsFeats(s.name, s.store)) { c.f.set(f, (c.f.get(f) || 0) + 1); c.tot++; vocab.add(f); }
+  }
+  M.V = vocab.size; M.vocab = vocab; return M;
+}
+function clsNB(M, name, store) { // → {cat, p, feat(근거 특징)} | null
+  if (!M.n) return null;
+  const feats = [...clsFeats(name, store)].filter((f) => M.vocab.has(f));
+  if (!feats.length) return null;
+  const ids = [...M.cc.keys()], lp = ids.map((id) => {
+    const c = M.cc.get(id); let s = Math.log(c.docs / M.n);
+    for (const f of feats) s += (f[0] === '@' ? CLS_STORE_W : 1) * Math.log(((c.f.get(f) || 0) + 1) / (c.tot + M.V));   // 라플라스 스무딩 (가게는 여러 분류를 팔므로 반만 반영)
+    return s;
+  });
+  const mx = Math.max(...lp), ex = lp.map((v) => Math.exp(v - mx)), z = ex.reduce((a, b) => a + b, 0);
+  let bi = 0; ex.forEach((v, i) => { if (v > ex[bi]) bi = i; });
+  const best = M.cc.get(ids[bi]); let feat = '', bs = -Infinity;
+  for (const f of feats) { // 이 분류에 가장 크게 기여한 특징 (2등 분류와 비교)
+    const a = Math.log(((best.f.get(f) || 0) + 1) / (best.tot + M.V));
+    let o = -Infinity; ids.forEach((id, i) => { if (i === bi) return; const c = M.cc.get(id); o = Math.max(o, Math.log(((c.f.get(f) || 0) + 1) / (c.tot + M.V))); });
+    const sc = a - (o === -Infinity ? a - 1 : o) + (f.length > 2 ? 0.01 : 0);
+    if (sc > bs) { bs = sc; feat = f; }
+  }
+  const named = feats.some((f) => f[0] !== '@');                                         // 품목명으로 아는 글자가 하나도 없으면 가게만 보고 찍은 것이라 자동 지정은 안 함
+  return { cat: ids[bi], p: named ? ex[bi] / z : Math.min(0.6, ex[bi] / z), feat };
+}
+function clsKeyword(key, byName) { // 단어 끝쪽(한국어 복합어는 뒤가 핵심)에서 끝나는 키워드가 이김 (딸기스무디 → 스무디, 블루베리머핀 → 머핀)
+  let best = null;
+  for (const [cname, kws] of CLS_SEED) {
+    const id = byName.get(cname); if (!id) continue;
+    for (const kw of kws) { const i = key.lastIndexOf(kw); if (i < 0) continue; const end = i + kw.length; if (!best || end > best.end || (end === best.end && kw.length > best.kw.length)) best = { cat: id, kw, end }; }
+  }
+  return best;
+}
+const CLS_NONE = { cat: '', level: '', p: 0, src: '', why: '' };
+function clsPredict(M, name, store, byName, nameOf) { // → {cat, level:'auto'|'ask'|'', p, src, why}
+  const key = clsKey(name); if (!key || !clsLetters(name)) return CLS_NONE;
+  const nm = (id) => nameOf(id);
+  const ex = M.exact.get(key);
+  if (ex) return { cat: ex.cat, level: 'auto', p: 1, src: 'exact', why: `예전에 '${ex.name}'${clsEulReul(ex.name)} ${nm(ex.cat)}${clsRo(nm(ex.cat))} 저장했어요` };
+  const nb = clsNB(M, name, store), kw = clsKeyword(key, byName);
+  const mkNb = (level) => ({ cat: nb.cat, level, p: nb.p, src: 'nb', why: `${nb.feat[0] === '@' ? `'${nb.feat.slice(1)}'에서 산 품목` : `'${nb.feat}'${clsIGa(nb.feat)} 들어간 품목`}을 ${nm(nb.cat)}${clsRo(nm(nb.cat))} 저장한 적이 많아요 (${Math.round(nb.p * 100)}%)` });
+  const mkKw = () => ({ cat: kw.cat, level: 'auto', p: 1, src: 'kw', why: `'${kw.kw}'${clsIGa(kw.kw)} 들어 있어요` });
+  if (M.n < CLS_MIN) {                                       // 데이터가 적을 때는 키워드 사전이 먼저
+    if (kw) return mkKw();
+    if (nb && nb.p >= CLS_AUTO) return mkNb('auto');
+    if (nb && nb.p >= CLS_ASK) return mkNb('ask');
+    return CLS_NONE;
+  }
+  if (nb && nb.p >= CLS_AUTO) return mkNb('auto');
+  if (kw) return nb && nb.p >= CLS_ASK && nb.cat !== kw.cat ? mkNb('ask') : mkKw();
+  if (nb && nb.p >= CLS_ASK) return mkNb('ask');
+  return CLS_NONE;
+}
+/* ---- 앱 데이터에 연결 ---- */
+const clsLiveIds = () => new Set(liveCats('expense').map((c) => c.id));
+function clsSamples() {
+  const live = clsLiveIds(), out = [];
+  for (const it of data.items) {
+    if (it.deleted || it.type !== 'expense') continue;
+    if (it.lines) { if (it.lines.some((l) => l.cat)) for (const l of it.lines) if (l.cat && live.has(l.cat)) out.push({ name: l.name, store: it.memo, cat: l.cat, t: it.updated }); }  // 영수증 품목 (cat 없는 옛 품목은 건너뜀)
+    else if (it.memo && live.has(it.cat)) out.push({ name: it.memo, store: '', cat: it.cat, t: it.updated });               // 품목 없는 수동 내역: 메모 = 이름
+  }
+  return out;
+}
+let clsCache = null;
+function clsSig() { let s = 0; for (const i of data.items) s = (s + i.updated) % 1000000007; for (const c of data.cats) s = (s + c.updated) % 1000000007; return data.items.length + ':' + data.cats.length + ':' + s; }
+function clsModel(force) { // 내역이나 카테고리가 바뀌었을 때만 다시 학습 (보통 몇 ms)
+  const sig = clsSig();
+  if (force || !clsCache || clsCache.sig !== sig) { const t0 = performance.now(); clsCache = { sig, M: clsBuild(clsSamples()), ms: 0 }; clsCache.ms = performance.now() - t0; }
+  return clsCache.M;
+}
+function clsClassify(name, store) {
+  if (!clsOn()) return CLS_NONE;
+  const byName = new Map(liveCats('expense').map((c) => [c.name, c.id]));
+  return clsPredict(clsModel(), name, store, byName, catName);
+}
+function clsStats() { try { return (localStorage.getItem(LS_AUTOCAT_STATS) || '').replace(/[^01]/g, '').slice(-200); } catch (e) { return ''; } }
+function clsStatsPush(bits) { if (!bits) return; try { localStorage.setItem(LS_AUTOCAT_STATS, (clsStats() + bits).slice(-200)); } catch (e) {} }
+const clsStatsText = () => { const s = clsStats(), r = s.slice(-100); if (!r.length) return '아직 없어요'; const ok = (r.match(/1/g) || []).length; return `${Math.round(ok / r.length * 100)}% (최근 ${r.length}개 중 ${ok}개)`; };
+/* 지출 합계를 카테고리별로 (품목별 보기가 켜져 있으면 영수증 품목의 카테고리로 나눔) */
+function catSums(items, type, byLine) {
+  const m = new Map(), add = (id, v) => m.set(id, (m.get(id) || 0) + v), live = (id) => { const c = catById(id); return !!c && !c.deleted; };
+  for (const i of items) {
+    if (i.type !== type) continue;
+    if (byLine && type === 'expense' && i.lines && i.lines.some((l) => l.cat && live(l.cat))) {
+      let rest = i.amount;
+      for (const l of i.lines) { add(l.cat && live(l.cat) ? l.cat : i.cat, l.price); rest -= l.price; }
+      if (rest) add(i.cat, rest);                          // 품목에 안 잡힌 금액(할인·직접 고친 합계)은 내역의 카테고리로
+    } else add(i.cat, i.amount);
+  }
+  return m;
+}
+
 /* ===================== 영수증 촬영 (기기 안 인식) =====================
    - 사진은 서버나 외부 API로 보내지 않습니다. 인식은 이 앱과 같은 주소의 /ocr 파일(PaddleOCR PP-OCRv5 모델 + onnxruntime-web)로,
      브라우저 안의 Web Worker에서만 합니다. 모델은 처음 쓸 때 한 번 받고, 서비스워커가 캐시합니다.
@@ -922,13 +1071,23 @@ function rcClose() {
   rcEngineStop();
   rcCleanup();
   if (rc.el) { rc.el.remove(); rc.el = null; }
-  rc.view = '';
+  rc.view = ''; rc.lpFired = false;
 }
 function rcOpen(kind) {
   if (rc.el) return;
   const scrim = document.createElement('div'); scrim.className = 'scrim'; scrim.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-label="영수증"></div>';
   document.body.appendChild(scrim); rc.el = scrim;
   scrim.addEventListener('click', rcClick); scrim.addEventListener('input', rcInput); scrim.addEventListener('change', rcInput);
+  // 카테고리 칩을 길게 누르면 분류 이유 보기
+  let lp = 0, sx = 0, sy = 0;
+  const lpStop = () => { clearTimeout(lp); lp = 0; };
+  scrim.addEventListener('pointerdown', (e) => {
+    rc.lpFired = false; const b = e.target.closest && e.target.closest('.rc-cat'); if (!b) return; sx = e.clientX; sy = e.clientY; lpStop();
+    lp = setTimeout(() => { lp = 0; const i = Number(b.dataset.i), r = rc.model && rc.model.rows[i]; if (!r) return; rc.lpFired = true; r.pick = false; r.showWhy = !r.showWhy; rcPatchCat(i); }, 500);
+  });
+  scrim.addEventListener('pointermove', (e) => { if (lp && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) lpStop(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((n) => scrim.addEventListener(n, lpStop));
+  scrim.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('.rc-cat')) e.preventDefault(); });
   rcShow(kind === 'paste' ? 'paste' : 'guide');
 }
 const rcSheet = () => rc.el && rc.el.querySelector('.sheet');
@@ -1004,13 +1163,51 @@ function rcSuggest(store) { // 같은 가게로 저장한 적이 있으면 그�
   const hit = liveItems().filter((i) => i.type === 'expense' && rcNorm(i.memo) === k).sort((a, b) => b.updated - a.updated)[0];
   return hit ? { cat: hit.cat, pay: hit.pay || '' } : null;
 }
+function rcClassifyRow(r, store) { // 품목 한 줄 자동 분류 (내가 고른 것은 건드리지 않음)
+  if (r.catUser) return;
+  const c = clsClassify(r.name, store);
+  r.cat = c.cat; r.catLvl = c.level; r.why = c.why; r.pred = c.cat;
+}
+function rcDominant(m) { // 품목 중 금액 합이 가장 큰 카테고리
+  const sums = new Map(); for (const r of m.rows) if (r.cat && catById(r.cat) && !catById(r.cat).deleted) sums.set(r.cat, (sums.get(r.cat) || 0) + (Number(r.amt) || 0));
+  let best = null, bv = -Infinity; for (const [id, v] of sums) if (v > bv) { bv = v; best = id; }
+  return best;
+}
+function rcSyncOverall() { // 내가 직접 고르기 전에는 품목 분류를 따라 내역 카테고리를 자동으로
+  const m = rc.model, el = rc.el; if (!m || !el) return;
+  if (!m.catUser) { const d = rcDominant(m); if (d) m.cat = d; }
+  el.querySelectorAll('[data-rc=cat]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.id === m.cat)));
+  const h = $('#rcCatHint', el); if (h) { const on = !m.catUser && m.rows.some((r) => r.cat); h.textContent = on ? `품목 중 금액이 가장 큰 ${catName(m.cat)}${clsRo(catName(m.cat)) === '로' ? '로' : '으로'} 정했어요. 직접 고르면 그대로 따라요.` : ''; h.style.display = on ? '' : 'none'; }
+}
+function rcCatHtml(r, i) {
+  if (!clsOn()) return '';
+  const c = r.cat && catById(r.cat) && !catById(r.cat).deleted ? catById(r.cat) : null, ask = !r.catUser && c && r.catLvl === 'ask';
+  const cls = r.catUser ? 'user' : !c ? 'none' : ask ? 'ask' : 'auto';
+  const cats = liveCats('expense');
+  return `<div class="rc-catwrap" data-i="${i}"><button class="rc-cat ${cls}" data-rc="icat" data-i="${i}" aria-expanded="${!!r.pick}" aria-label="카테고리 ${c ? esc(c.name) : '분류 안 됨'}${ask ? ' (확실하지 않음)' : ''}. 눌러서 바꾸고, 길게 누르면 이유를 보여줘요">${c ? `<i style="background:${catColor(c.id)}"></i>${esc(c.name)}` : '분류 안 됨'}${ask ? ' <b aria-hidden="true">?</b>' : ''}</button>${r.pick || r.showWhy ? `<span class="rc-why">${esc(r.catUser ? '내가 직접 골랐어요' : r.why || (c ? '' : '비슷한 품목을 찾지 못했어요. 골라 주세요.'))}</span>` : ''}${r.pick ? `<div class="rc-pick">${cats.map((x) => `<button class="chip" data-rc="iset" data-i="${i}" data-id="${esc(x.id)}" aria-pressed="${x.id === r.cat}">${esc(x.name)}</button>`).join('')}<button class="chip" data-rc="iset" data-i="${i}" data-id="" aria-pressed="${!r.cat}">분류 안 함</button></div>` : ''}</div>`;
+}
+function rcPatchCat(i) {
+  const m = rc.model, r = m && m.rows[i], w = rc.el && rc.el.querySelector(`.rc-catwrap[data-i="${i}"]`); if (!r || !w) return;
+  w.outerHTML = rcCatHtml(r, i);
+  const row = rc.el.querySelector(`.rc-row[data-i="${i}"]`); if (row) row.classList.toggle('q', rcRowQ(r));
+}
+const rcRowQ = (r) => clsOn() && !r.catUser && (!r.cat || r.catLvl === 'ask');
+function rcSetCat(i, id) {
+  const m = rc.model, r = m && m.rows[i]; if (!r) return;
+  r.cat = id; r.catUser = true; r.pick = false; r.showWhy = false;
+  const k = rcNorm(r.name), same = [];
+  m.rows.forEach((x, j) => { if (j !== i && !x.catUser && k && rcNorm(x.name) === k) { x.cat = id; x.catLvl = 'auto'; x.why = `같은 영수증에서 '${r.name}'${clsEulReul(r.name)} 고친 대로예요`; same.push(j); } });  // 같은 이름은 바로 따라감
+  rcPatchCat(i); same.forEach(rcPatchCat); rcSyncOverall(); rcRefresh();
+}
 function rcStartConfirm(parsed) {
   const sug = rcSuggest(parsed.store), cats = liveCats('expense');
   const rows = parsed.rows.map((r) => ({ ...r }));
+  if (clsOn()) for (const r of rows) rcClassifyRow(r, parsed.store);
   rc.model = { store: parsed.store || '', date: parsed.date || todayStr(), dateFound: !!parsed.date, total: parsed.total || rows.reduce((s, r) => s + r.amt, 0), totalFound: !!parsed.totalFound, rows,
-    tax: parsed.tax || null, raw: parsed.rawLines || null, showRaw: false, stats: parsed.stats || null,
+    catUser: false, tax: parsed.tax || null, raw: parsed.rawLines || null, showRaw: false, stats: parsed.stats || null,
     cat: sug && catById(sug.cat) && !catById(sug.cat).deleted ? sug.cat : (cats[0] ? cats[0].id : null), pay: sug ? sug.pay : defaultPay('expense') };
   rcShow('confirm');
+  rcSyncOverall();
 }
 const rcSumRows = () => rc.model.rows.reduce((s, r) => s + (Number(r.amt) || 0), 0);
 function rcRowWarn(r) { return !!((r.unit && r.qty && r.qty * r.unit - (r.disc || 0) !== r.amt) || r.warn || r.unsure || !String(r.name || '').trim()); }
@@ -1047,6 +1244,7 @@ function rcDrawConfirm() {
     <p id="rcSum" class="hint" style="margin-top:-.75rem"></p>
     <p class="gh">카테고리</p>
     <div class="group pad"><div class="chips">${cats.map((c) => `<button class="chip" data-rc="cat" data-id="${esc(c.id)}" aria-pressed="${c.id === m.cat}">${esc(c.name)}</button>`).join('')}</div></div>
+    <p class="hint" id="rcCatHint" style="margin-top:-.75rem;display:none"></p>
     ${pays.length ? `<p class="gh">결제 방식</p><div class="group pad"><div class="chips">${pays.map((p) => `<button class="chip" data-rc="pay" data-id="${esc(p.id)}" aria-pressed="${p.id === m.pay}">${esc(p.name)}</button>`).join('')}</div></div>` : ''}
     ${m.raw ? `<button class="btn sec" data-rc="raw" aria-expanded="${m.showRaw}">${m.showRaw ? '원문 숨기기' : '원문 보기'}</button>
     ${m.showRaw ? `<pre class="rc-raw" id="rcRaw">${esc(m.raw.join('\n'))}</pre><p class="hint">원문은 저장되지 않아요. 창을 닫으면 지워져요.${st ? ` · 위치 찾기 ${(st.det / 1000).toFixed(1)}초, 글자 읽기 ${(st.rec / 1000).toFixed(1)}초 (${st.boxes}칸)` : ''}</p>` : ''}` : ''}
@@ -1056,10 +1254,11 @@ function rcDrawConfirm() {
 function rcRowHtml(r, i) {
   const m = rc.model;
   const r3 = (m && m.tax) || r.disc ? `<div class="rc-r3">${m && m.tax ? `<button class="rc-tax" data-rc="tax" data-i="${i}" aria-pressed="${!!r.taxed}" title="눌러서 과세·면세 바꾸기">${r.taxed ? '과세' : '면세'}</button>` : ''}${r.disc ? `<span>할인 −${esc(rcMoney(r.disc))} 반영</span>` : ''}</div>` : '';
-  return `<div class="rc-row${rcRowWarn(r) ? ' warn' : ''}" data-i="${i}">
+  return `<div class="rc-row${rcRowWarn(r) ? ' warn' : ''}${rcRowQ(r) ? ' q' : ''}" data-i="${i}">
     <div class="rc-r1"><input class="rc-name" data-f="name" type="text" maxlength="40" autocomplete="off" enterkeyhint="done" value="${esc(r.name)}" aria-label="품목명" placeholder="품목명"><button class="rc-x" data-rc="del" data-i="${i}" aria-label="품목 지우기">✕</button></div>
     <div class="rc-r2"><label>수량<input data-f="qty" type="text" inputmode="numeric" value="${esc(String(r.qty))}"></label><label>단가<input data-f="unit" type="text" inputmode="numeric" value="${esc(r.unit ? rcMoney(r.unit) : '')}"></label><label>금액<input data-f="amt" type="text" inputmode="numeric" value="${esc(rcMoney(r.amt))}"></label></div>
     ${r3}
+    ${rcCatHtml(r, i)}
   </div>`;
 }
 function rcRefresh() { // 입력 중에는 칸을 다시 그리지 않고 표시만 갱신
@@ -1071,6 +1270,7 @@ function rcRefresh() { // 입력 중에는 칸을 다시 그리지 않고 표시
   if (m.rows.length && ck.parts.length) msgs.push('검산이 안 맞아요: ' + ck.parts.join(' · '));
   if (m.rows.length && !m.tax && sum !== m.total) msgs.push(`<button data-rc="fit">합계를 ${won(sum)}으로</button>`);
   if (bad) msgs.push(`빨간 테두리 ${bad}줄은 수량×단가와 금액이 안 맞거나, 흐리게 읽힌 글자가 있어요. 영수증과 비교해 확인해 주세요.`);
+  if (clsOn()) { const q = m.rows.filter((r) => !r.catUser && r.cat && r.catLvl === 'ask').length, u = m.rows.filter((r) => !r.cat).length; if (q) msgs.push(`주황색 "?" ${q}개는 카테고리가 확실하지 않아요. 눌러서 확인해 주세요.`); if (u) msgs.push(`분류 안 된 품목 ${u}개는 눌러서 골라 주세요. (안 골라도 저장돼요)`); }
   if (!m.rows.length) msgs.push('품목을 찾지 못했어요. 합계만 저장하거나 + 품목 추가로 직접 넣을 수 있어요.');
   if (ban) { ban.innerHTML = msgs.join('<br>'); ban.style.display = msgs.length ? '' : 'none'; }
   if (okEl) { okEl.textContent = ck.ok ? `✓ 검산 일치 — ${ck.detail}` : ''; okEl.style.display = ck.ok ? '' : 'none'; }
@@ -1084,17 +1284,18 @@ function rcInput(e) {
   else if (t.id === 'rcTotal') { m.total = rcInt(t.value); m.totalFound = true; t.value = m.total ? rcMoney(m.total) : ''; rcRefresh(); }
   else if (t.dataset.f) {
     const row = t.closest('.rc-row'), r = m.rows[Number(row.dataset.i)]; if (!r) return;
-    if (t.dataset.f === 'name') { r.name = t.value; r.unsure = false; }
+    if (t.dataset.f === 'name') { r.name = t.value; r.unsure = false; if (e.type === 'change' && clsOn() && !r.catUser) { rcClassifyRow(r, m.store); rcPatchCat(Number(row.dataset.i)); rcSyncOverall(); } }
     else {
       const v = rcInt(t.value); t.value = t.dataset.f === 'qty' ? (v ? String(v) : '') : (v ? rcMoney(v) : '');
       r[t.dataset.f] = v;
       if (t.dataset.f !== 'amt' && r.qty && r.unit) { r.amt = r.qty * r.unit - (r.disc || 0); const a = $('[data-f=amt]', row); if (a) a.value = rcMoney(r.amt); }
-      r.warn = false;
+      r.warn = false; if (clsOn()) rcSyncOverall();
     }
     rcRefresh();
   }
 }
 function rcClick(e) {
+  if (rc.lpFired) { rc.lpFired = false; return; }                                 // 길게 눌렀을 때 뒤따르는 클릭은 무시
   if (e.target.id === 'rcDate') { try { if (e.target.showPicker) e.target.showPicker(); } catch (_) {} return; }
   const b = e.target.closest('button[data-rc]'); if (!b) { if (e.target === rc.el && rc.view !== 'busy') rcClose(); return; }
   const a = b.dataset.rc, m = rc.model;
@@ -1119,7 +1320,9 @@ function rcClick(e) {
   else if (a === 'tax') { const r = m.rows[Number(b.dataset.i)]; if (r) { r.taxed = !r.taxed; b.setAttribute('aria-pressed', String(r.taxed)); b.textContent = r.taxed ? '과세' : '면세'; rcRefresh(); } }
   else if (a === 'raw') { m.showRaw = !m.showRaw; rcDrawConfirm(); }
   else if (a === 'fit') { m.total = rcSumRows(); const t = $('#rcTotal', rc.el); if (t) t.value = rcMoney(m.total); rcRefresh(); }
-  else if (a === 'cat') { m.cat = b.dataset.id; rc.el.querySelectorAll('[data-rc=cat]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }
+  else if (a === 'icat') { const r = m.rows[Number(b.dataset.i)]; if (r) { r.pick = !r.pick; r.showWhy = false; rcPatchCat(Number(b.dataset.i)); } }
+  else if (a === 'iset') rcSetCat(Number(b.dataset.i), b.dataset.id);
+  else if (a === 'cat') { m.cat = b.dataset.id; m.catUser = true; rcSyncOverall(); rc.el.querySelectorAll('[data-rc=cat]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }
   else if (a === 'pay') { m.pay = m.pay === b.dataset.id ? '' : b.dataset.id; rc.el.querySelectorAll('[data-rc=pay]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.id === m.pay))); }
   else if (a === 'save') rcSave();
 }
@@ -1129,7 +1332,11 @@ function rcSave() {
   if (!(total > 0)) return toast('합계 금액을 입력하세요');
   if (!m.cat) return toast('카테고리를 선택하세요');
   if (!DATE_RE.test(m.date)) return toast('날짜를 선택하세요');
-  const lines = m.rows.map((r) => ({ name: rcScrub(r.name).trim().slice(0, 40), qty: Math.max(1, Math.round(Number(r.qty) || 1)), price: Math.round(Number(r.amt) || 0) })).filter((l) => l.name && l.price);
+  const on = clsOn(), liveCat = (id) => !!id && !!catById(id) && !catById(id).deleted && catById(id).type === 'expense';
+  const pairs = m.rows.map((r) => [r, { name: rcScrub(r.name).trim().slice(0, 40), qty: Math.max(1, Math.round(Number(r.qty) || 1)), price: Math.round(Number(r.amt) || 0) }]).filter(([, l]) => l.name && l.price);
+  for (const [r, l] of pairs) if (on && liveCat(r.cat)) l.cat = r.cat;               // 품목 카테고리 (없으면 필드 자체를 넣지 않음)
+  const lines = pairs.map(([, l]) => l);
+  if (on) clsStatsPush(pairs.filter(([r]) => liveCat(r.pred)).map(([r]) => (r.cat === r.pred ? '1' : '0')).join(''));   // 추천을 안 고치고 저장했는지
   const rec = { id: uid(), type: 'expense', amount: total, cat: m.cat, date: m.date, memo: rcScrub(m.store).trim().slice(0, 100), updated: Date.now(), deleted: false };
   if (isOther(m.cat)) rec.catText = catById(m.cat).name;
   if (m.pay && payById(m.pay)) { rec.pay = payById(m.pay).id; if (payById(rec.pay).card) { try { localStorage.setItem('ledger.lastCard', rec.pay); } catch (e) {} } }
@@ -1146,10 +1353,29 @@ function rcSave() {
 function mountForm(el, item, { onSave, onDelete }) {
   const f = { type: item ? item.type : 'expense', amount: item ? item.amount : '', cat: item ? item.cat : null,
               date: item ? item.date : todayStr(), memo: item ? item.memo : '',
-              catText: item ? item.catText || '' : '', noPerf: !!(item && item.noPerf), pay: item ? (item.pay && payById(item.pay) ? payById(item.pay).id : item.pay || '') : defaultPay('expense') };
+              catText: item ? item.catText || '' : '', noPerf: !!(item && item.noPerf), touched: !!item, sug: null, pay: item ? (item.pay && payById(item.pay) ? payById(item.pay).id : item.pay || '') : defaultPay('expense') };
   const otherDefault = () => (catById(f.cat) ? catById(f.cat).name : '기타');
   const fmtAmt = (a) => (a === '' || a == null ? '' : Number(a).toLocaleString('ko-KR'));
   const payList = () => { const l = livePays(); const cur = payById(f.pay); return cur && !l.includes(cur) ? [...l, cur] : l; };
+  function sugCalc() { // 메모 → 추천 카테고리 (내가 이미 고른 건 바꾸지 않음)
+    if (f.type !== 'expense' || !f.memo.trim() || !clsOn()) return null;
+    const r = clsClassify(f.memo, ''); const c = r.cat && catById(r.cat);
+    return c && !c.deleted ? r : null;
+  }
+  function sugHtml() {
+    const r = f.sug; if (!r) return '';
+    return `<div class="row chiprow sugrow"><span class="lab">추천</span><button class="chip" data-sugcat="${esc(r.cat)}" aria-pressed="${r.cat === f.cat}" title="눌러서 적용">${esc(catName(r.cat))}${r.level === 'ask' ? ' ?' : ''}</button><span class="why">${esc(r.why)}${r.level === 'ask' ? ' · 확실하지 않아요' : ''}</span></div>`;
+  }
+  function updateSug(apply) { // 입력 중에는 칸을 다시 그리지 않고 추천 줄만 갱신
+    f.sug = sugCalc();
+    const r = f.sug;
+    if (apply && r && r.level === 'auto' && !f.touched && r.cat !== f.cat && !isOther(f.cat) && !isOther(r.cat)) {
+      f.cat = r.cat; f.catText = '';
+      el.querySelectorAll('[data-cat]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.cat === f.cat)));
+    }
+    const host = $('#fSug', el); if (host) host.innerHTML = sugHtml();
+  }
+  let sugT = 0;
   function draw() {
     let cats = liveCats(f.type);
     if (item && item.type === f.type && catById(item.cat) && catById(item.cat).deleted) cats = [...cats, catById(item.cat)];
@@ -1168,7 +1394,7 @@ function mountForm(el, item, { onSave, onDelete }) {
       (grouped && isCard ? `<div class="row chiprow"><span class="lab">카드 선택</span><div class="chips scroll" role="group" aria-label="카드 선택">${cards.map(chip).join('')}</div></div>` : '') +
       (isCard ? `<label class="row"><span class="lab">카드 실적에서 제외</span><input type="checkbox" class="switch" id="fNoPerf" ${f.noPerf ? 'checked' : ''}></label>` : '');
     const rcBtns = item ? '' : `<div class="group rcbar"><button class="row act" data-rc="shoot">${RC_CAM}영수증 촬영</button><button class="row act" data-rc="paste">${RC_TXT}텍스트 붙여넣기</button></div>`;
-    const lineRows = item && item.lines && item.lines.length ? `<p class="gh">품목 ${item.lines.length}개</p><div class="group linesgrp">${item.lines.map((l) => `<div class="ln"><span class="nm">${esc(l.name)}</span><span class="q">${l.qty > 1 ? '× ' + l.qty : ''}</span><span class="num">${won(l.price)}</span></div>`).join('')}</div>` : '';
+    const lineRows = item && item.lines && item.lines.length ? `<p class="gh">품목 ${item.lines.length}개</p><div class="group linesgrp">${item.lines.map((l) => `<div class="ln"><span class="nm">${esc(l.name)}</span>${l.cat && catById(l.cat) ? `<span class="ct" style="color:${catColor(l.cat)}">${esc(catName(l.cat))}</span>` : ''}<span class="q">${l.qty > 1 ? '× ' + l.qty : ''}</span><span class="num">${won(l.price)}</span></div>`).join('')}</div>` : '';
     el.innerHTML = `
       ${rcBtns}
       <label class="gh" for="fAmt">금액</label>
@@ -1184,6 +1410,7 @@ function mountForm(el, item, { onSave, onDelete }) {
         <label class="row daterow"><span class="lab">날짜</span><span class="val" id="fDateTxt">${esc(dateLong(f.date))}</span><input id="fDate" type="date" value="${esc(f.date)}" aria-label="날짜"></label>
         ${payRows}
         <label class="row" for="fMemo"><span class="lab">메모</span><input id="fMemo" type="text" maxlength="100" enterkeyhint="done" autocomplete="off" placeholder="선택 사항" value="${esc(f.memo)}"></label>
+        <div id="fSug">${sugHtml()}</div>
       </div>
       ${lineRows}
       <button class="btn" data-save>${item ? '수정 저장' : '저장'}</button>
@@ -1194,8 +1421,9 @@ function mountForm(el, item, { onSave, onDelete }) {
   el.onclick = (e) => {
     if (e.target.id === 'fDate') { try { if (e.target.showPicker) e.target.showPicker(); } catch (_) {} return; }
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.type) { f.type = b.dataset.type; f.catText = ''; if (!item) f.pay = defaultPay(f.type); draw(); }
-    else if (b.dataset.cat) { f.cat = b.dataset.cat; f.catText = ''; draw(); }
+    if (b.dataset.type) { f.type = b.dataset.type; f.catText = ''; f.touched = !!item; f.sug = sugCalc(); if (!item) f.pay = defaultPay(f.type); draw(); }
+    else if (b.dataset.cat) { f.cat = b.dataset.cat; f.catText = ''; f.touched = true; draw(); }
+    else if (b.dataset.sugcat) { f.cat = b.dataset.sugcat; f.catText = ''; f.touched = true; draw(); }
     else if ('paygroup' in b.dataset) { const on = !!(payById(f.pay) && payById(f.pay).card); f.pay = on ? '' : defaultPay('expense'); f.noPerf = false; draw(); }
     else if (b.dataset.pay) { f.pay = f.pay === b.dataset.pay ? '' : b.dataset.pay; f.noPerf = false; draw(); }
     else if (b.dataset.rc) rcOpen(b.dataset.rc === 'paste' ? 'paste' : 'guide');
@@ -1206,12 +1434,15 @@ function mountForm(el, item, { onSave, onDelete }) {
     const t = e.target;
     if (t.id === 'fAmt') f.amount = fmtMoneyInput(t);
     else if (t.id === 'fDate') { f.date = t.value; const dt = $('#fDateTxt', el); if (dt && DATE_RE.test(f.date)) dt.textContent = dateLong(f.date); }
-    else if (t.id === 'fMemo') f.memo = t.value;
+    else if (t.id === 'fMemo') { f.memo = t.value; clearTimeout(sugT); sugT = setTimeout(() => updateSug(false), 200); }
     else if (t.id === 'fCat') f.catText = t.value;
     else if (t.id === 'fNoPerf') f.noPerf = t.checked;
   };
+  el.onchange = (e) => { if (e.target.id === 'fMemo') { clearTimeout(sugT); updateSug(true); } };   // 메모 입력을 마치면 (자신 있는 추천만) 적용
   el.onkeydown = (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.target.blur(); } };
   function save() {
+    clearTimeout(sugT); updateSug(true);
+    const sg = !item && f.sug && f.type === 'expense' ? f.sug : null;   // 새 내역에서 추천이 있었다면 내가 고치지 않았는지 기록
     const amount = Number(f.amount);
     if (!(amount > 0)) return toast('금액을 입력하세요');
     if (!f.cat) return toast('카테고리를 선택하세요');
@@ -1224,8 +1455,9 @@ function mountForm(el, item, { onSave, onDelete }) {
     if (rec.pay && f.type === 'expense' && f.noPerf && payById(rec.pay) && payById(rec.pay).card) rec.noPerf = true;
     if (item) { delete item.catText; delete item.pay; delete item.noPerf; Object.assign(item, rec); }
     else data.items.push({ id: uid(), ...rec });
+    if (sg) clsStatsPush(f.cat === sg.cat ? '1' : '0');
     changed();
-    if (!item) { f.amount = ''; f.memo = ''; f.catText = ''; f.noPerf = false; draw(); toast('저장했습니다'); }
+    if (!item) { f.amount = ''; f.memo = ''; f.catText = ''; f.noPerf = false; f.touched = false; f.sug = null; draw(); toast('저장했습니다'); }
     onSave();
   }
   return { focusAmount: () => $('#fAmt', el)?.focus() };
@@ -1387,14 +1619,15 @@ function viewCards() {
 }
 function viewSummary() {
   const items = periodItems(), t = totals(items), wk = state.period === 'week';
-  const type = state.sumType, byCat = new Map();
-  for (const i of items) if (i.type === type) byCat.set(i.cat, (byCat.get(i.cat) || 0) + i.amount);
-  const total = [...byCat.values()].reduce((a, b) => a + b, 0);
-  const entries = [...byCat].map(([id, sum]) => ({ id, sum, name: catName(id), color: catColor(id) })).sort((a, b) => b.sum - a.sum);
+  const type = state.sumType, byLine = state.byLine && type === 'expense', byCat = catSums(items, type, byLine);
+  const nLine = byLine ? items.filter((i) => i.type === 'expense' && i.lines && i.lines.some((l) => l.cat)).length : 0;
+  const entries = [...byCat].map(([id, sum]) => ({ id, sum, name: catName(id), color: catColor(id) })).filter((e) => e.sum > 0).sort((a, b) => b.sum - a.sum);
+  const total = entries.reduce((a, e) => a + e.sum, 0);
   const cls = type === 'income' ? 'inc' : 'exp';
   return periodNav() + sumRow(t) + `
     <div class="card"><h2>카테고리별</h2>
       <div class="seg" role="group"><button class="exp" data-sumtype="expense" aria-pressed="${type === 'expense'}">지출</button><button class="inc" data-sumtype="income" aria-pressed="${type === 'income'}">수입</button></div>
+      ${type === 'expense' ? `<div class="group" style="margin-top:.75rem"><label class="row"><span class="lab">품목별로 나눠 보기</span><input type="checkbox" class="switch" id="sumByLine" ${state.byLine ? 'checked' : ''}></label></div>${state.byLine ? `<p class="hint" style="margin:.5rem 0 0">${nLine ? `품목 카테고리가 있는 영수증 ${nLine}건을 품목별로 나눠 계산했어요.` : '품목 카테고리가 저장된 영수증이 아직 없어요.'}</p>` : ''}` : ''}
       ${total ? `<div class="donutwrap">${donut(entries, total)}<div class="donutc"><small>${type === 'income' ? '총 수입' : '총 지출'}</small><b class="num ${cls}">${won(total)}</b></div></div>` +
         entries.map((e) => `<div class="legend"><span class="swatch" style="background:${e.color}"></span><span class="n">${esc(e.name)}</span><span class="p num">${(e.sum / total * 100).toFixed(1)}%</span><span class="v num">${won(e.sum)}</span></div>`).join('')
         : '<div class="empty" style="padding:24px 0">이 ' + (wk ? '주' : '달') + '의 ' + (type === 'income' ? '수입' : '지출') + ' 내역이 없습니다.</div>'}
@@ -1441,6 +1674,14 @@ function viewSettings() {
       <div class="row"><span class="lab">색</span><div class="palette" id="newPal">${swatches(newCatColor)}</div></div>
       <button class="row act" data-act="cat-add">추가</button>
     </div>
+
+    <p class="gh">자동 분류</p>
+    <div class="group">
+      <label class="row"><span class="lab">영수증 품목·메모로 카테고리 추천</span><input type="checkbox" class="switch" id="autoCatSw" ${clsOn() ? 'checked' : ''}></label>
+      <div class="row"><span class="lab">학습된 품목</span><span class="val num">${clsOn() ? clsModel().n : 0}개</span></div>
+      <div class="row"><span class="lab">최근 정확도</span><span class="val num">${esc(clsStatsText())}</span></div>
+    </div>
+    <p class="gf">추천을 고치지 않고 저장한 비율이에요. 분류 모델은 저장하지 않고, 앱을 열 때와 저장할 때 내역으로 이 기기 안에서 다시 학습해요. 켜기/끄기와 정확도 기록은 이 기기에만 있어요.</p>
 
     <p class="gh">데이터</p>
     <div class="group">
@@ -1654,6 +1895,8 @@ document.addEventListener('click', (e) => {
 document.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.billed !== undefined) fmtMoneyInput(e.target); });
 document.addEventListener('change', (e) => {
   const t = e.target;
+  if (t.id === 'sumByLine') { state.byLine = t.checked; try { localStorage.setItem('ledger.sumByLine', t.checked ? '1' : '0'); } catch (x) {} const y = $('#view').scrollTop; render(); $('#view').scrollTop = y; return; }
+  if (t.id === 'autoCatSw') { try { localStorage.setItem(LS_AUTOCAT, t.checked ? '1' : '0'); } catch (x) {} const y = $('#view').scrollTop; render(); $('#view').scrollTop = y; return; }
   if (t.dataset && t.dataset.billed !== undefined) { // 청구 금액 저장 (화면은 다시 그리지 않음)
     const n = Number(t.value.replace(/\D/g, '')) || 0;
     saveSettle(t.dataset.billed, state.ym, { billed: n });
@@ -1670,6 +1913,7 @@ window.addEventListener('online', () => { if (connected() && sync.state === 'err
 
 /* ===================== 시작 ===================== */
 render();
+setTimeout(() => { if (clsOn()) clsModel(); }, 0);   // 첫 화면을 그린 다음 분류 모델을 학습
 if (connected()) syncNow();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
