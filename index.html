@@ -587,10 +587,12 @@ function glyphSvg(name, forceKey) {
 /* 아이콘 칩: 선택된 것만 글자를 같이 보여 준다. 이름은 aria-label/title로 항상 제공 */
 function glyphSet(btn, on) { // 다시 그리지 않고 선택 상태만 바꿀 때: 글자도 함께 켜고 끈다
   btn.setAttribute('aria-pressed', String(on));
+  if (!btn.querySelector('.gl')) return; // 글자 칩은 그대로
   const t = btn.querySelector(':scope > span:not(.gl)');
   if (on && !t) { const sp = document.createElement('span'); sp.textContent = btn.getAttribute('aria-label'); btn.appendChild(sp); }
   else if (!on && t) t.remove();
 }
+const textChip = (name, attrs, pressed) => `<button class="chip" ${attrs} aria-pressed="${pressed}">${esc(name)}</button>`; // 등록한 카드처럼 이름으로 구분해야 하는 것
 const glyphChip = (name, attrs, pressed, forceKey) => `<button class="chip ic" ${attrs} aria-pressed="${pressed}" aria-label="${esc(name)}" title="${esc(name)}">${glyphSvg(name, forceKey)}${pressed ? `<span>${esc(name)}</span>` : ''}</button>`;
 const ICONS = {
   input: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
@@ -1289,7 +1291,7 @@ function rcDrawConfirm() {
     <p class="gh">카테고리</p>
     <div class="group pad"><div class="chips">${cats.map((c) => glyphChip(c.name, `data-rc="cat" data-id="${esc(c.id)}"`, c.id === m.cat)).join('')}</div></div>
     <p class="hint" id="rcCatHint" style="margin-top:-.75rem;display:none"></p>
-    ${pays.length ? `<p class="gh">결제 방식</p><div class="group pad"><div class="chips">${pays.map((p) => glyphChip(p.name, `data-rc="pay" data-id="${esc(p.id)}"`, p.id === m.pay, p.card ? 'card' : '')).join('')}</div></div>` : ''}
+    ${pays.length ? `<p class="gh">결제 방식</p><div class="group pad"><div class="chips">${pays.map((p) => (p.card ? textChip : glyphChip)(p.name, `data-rc="pay" data-id="${esc(p.id)}"`, p.id === m.pay)).join('')}</div></div>` : ''}
     ${m.raw ? `<button class="btn sec" data-rc="raw" aria-expanded="${m.showRaw}">${m.showRaw ? '원문 숨기기' : '원문 보기'}</button>
     ${m.showRaw ? `<pre class="rc-raw" id="rcRaw">${esc(m.raw.join('\n'))}</pre><p class="hint">원문은 저장되지 않아요. 창을 닫으면 지워져요.${st ? ` · 위치 찾기 ${(st.det / 1000).toFixed(1)}초, 글자 읽기 ${(st.rec / 1000).toFixed(1)}초 (${st.boxes}칸)` : ''}</p>` : ''}` : ''}
     <p class="hint">오른쪽 위 "완료"를 누르면 내역으로 저장돼요.</p>`;
@@ -1429,7 +1431,7 @@ function mountForm(el, item, { onSave, onDelete }) {
     const all = payList(), cards = all.filter((x) => x.card), grouped = cards.length > 0;
     // 카드가 등록되어 있으면 '카드' 칩 하나로 묶고, 누르면 그중에서 고른다 (기본 '카드' 항목은 이 칩으로 대체)
     const others = all.filter((x) => !x.card && !(grouped && x.id === 'def-p0' && x.id !== f.pay));
-    const chip = (x) => glyphChip(x.name, `data-pay="${esc(x.id)}"`, x.id === f.pay, x.card ? 'card' : '');
+    const chip = (x) => (x.card ? textChip : glyphChip)(x.name, `data-pay="${esc(x.id)}"`, x.id === f.pay);
     const keep = [...el.querySelectorAll('.chips.scroll')].map((x) => x.scrollLeft);
     const payRows = f.type === 'income' ? '' :
       `<div class="row chiprow"><span class="lab">결제 방식</span><div class="chips scroll" role="group" aria-label="결제 방식">` +
