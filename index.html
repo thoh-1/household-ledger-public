@@ -18,9 +18,9 @@
 <style>
 :root{
   color-scheme: light dark;
-  --bg:#f2f2f7; --card:#ffffff; --text:#000000; --sub:rgba(60,60,67,.62); --sep:rgba(60,60,67,.18);
+  --bg:#f2f2f7; --card:#ffffff; --text:#000000; --sub:rgba(60,60,67,.82); --sep:rgba(60,60,67,.18);
   --fill:rgba(118,118,128,.12); --fill2:rgba(120,120,128,.32); --seg-on:#ffffff; --sheet:#f2f2f7; --card2:#ffffff;
-  --accent:#007aff; --on-accent:#ffffff; --inc:#1f8a3b; --exp:#d70015;
+  --accent:#005fc4; --on-accent:#ffffff; --inc:#157030; --exp:#d70015; --warn-text:#9a4a00;
   --glass:rgba(249,249,249,.78);
   --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
   --sal:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-right,0px);
@@ -29,8 +29,8 @@
 @media (prefers-color-scheme: dark){
   :root{
     --bg:#000000; --card:#1c1c1e; --text:#ffffff; --sub:rgba(235,235,245,.62); --sep:rgba(84,84,88,.65);
-    --fill:rgba(118,118,128,.24); --fill2:rgba(120,120,128,.4); --seg-on:#636366; --sheet:#1c1c1e; --card2:#2c2c2e;
-    --accent:#0a84ff; --on-accent:#ffffff; --inc:#30d158; --exp:#ff453a;
+    --fill:rgba(118,118,128,.24); --fill2:rgba(120,120,128,.4); --seg-on:#2c2c2e; --sheet:#1c1c1e; --card2:#2c2c2e;
+    --accent:#4da3ff; --on-accent:#000000; --inc:#30d158; --exp:#ff7a70; --warn-text:#ffb340;
     --glass:rgba(30,30,30,.72);
   }
 }
@@ -201,6 +201,7 @@ input.switch:checked::after{transform:translateX(1.25rem)}
 .sw[aria-pressed="true"]{border-color:var(--text)}
 .sw.auto{background:var(--fill);font-size:.75rem;color:var(--sub);text-align:center}
 
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 /* ── 시트 / 토스트 ── */
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center;z-index:20}
 .sheet{background:var(--sheet);box-shadow:0 -.5rem 2rem rgba(0,0,0,.25);width:100%;max-width:40rem;max-height:92vh;max-height:92dvh;overflow-y:auto;border-radius:var(--r) var(--r) 0 0;
@@ -210,6 +211,7 @@ input.switch:checked::after{transform:translateX(1.25rem)}
 .sheet .top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;min-height:var(--tap);margin-bottom:.5rem}
 .sheet .top b{font-size:1.0625rem;text-align:center}
 .sheet .top button{min-height:var(--tap);min-width:var(--tap);color:var(--accent);justify-self:start}
+.sheet .top button.done{justify-self:end;font-weight:600}
 #toast{position:fixed;left:50%;bottom:calc(var(--sab) + 5rem);transform:translateX(-50%);background:rgba(44,44,46,.94);color:#fff;
   padding:.625rem 1rem;border-radius:999px;font-size:.875rem;z-index:30;max-width:90vw;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
@@ -244,11 +246,14 @@ input.switch:checked::after{transform:translateX(1.25rem)}
 .rc-r2 label{display:flex;flex-direction:column;font-size:.75rem;color:var(--sub);gap:.125rem}
 .rc-r2 input{min-height:var(--tap);width:100%;border:0;border-radius:8px;background:var(--fill);color:var(--text);font-size:max(1rem,16px);padding:0 .5rem;text-align:right;outline:none;font-variant-numeric:tabular-nums}
 .rc-n{font-variant-numeric:tabular-nums}
+.lk svg,.rc-ok svg,.rc-x svg,.rc-th button svg{width:1.125rem;height:1.125rem;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.2em}
+.lk{margin-right:.375rem}
+.rc-ok{display:flex;align-items:center;gap:.375rem}
 .rc-row.q{border-left-color:#ff9500}
 .rc-catwrap{margin-top:.25rem}
 .rc-cat{min-height:var(--tap);display:inline-flex;align-items:center;gap:.375rem;padding:0 .75rem;border-radius:999px;background:var(--fill);color:var(--text);font-size:.875rem;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 .rc-cat i{width:.625rem;height:.625rem;border-radius:50%;flex:none}
-.rc-cat b{color:#ff9500;font-size:1.125rem;line-height:1}
+.rc-cat b{color:var(--warn-text);font-size:1.125rem;line-height:1}
 .rc-cat.ask{background:rgba(255,149,0,.18);box-shadow:inset 0 0 0 1.5px #ff9500;font-weight:600}
 .rc-cat.none{background:transparent;box-shadow:inset 0 0 0 1.5px var(--sep);color:var(--sub)}
 .rc-pick{display:flex;flex-wrap:wrap;gap:.375rem;margin-top:.25rem}
@@ -260,7 +265,7 @@ input.switch:checked::after{transform:translateX(1.25rem)}
 .rc-r3{display:flex;align-items:center;gap:.5rem;margin-top:.375rem;font-size:.8125rem;color:var(--sub)}
 .rc-tax{min-height:var(--tap);min-width:var(--tap);padding:0 .75rem;border-radius:999px;background:var(--fill);color:var(--sub);font-size:.8125rem;font-weight:600}
 .rc-tax[aria-pressed=true]{background:rgba(0,122,255,.14);color:var(--accent)}
-.rc-ok{margin:0 0 .75rem;padding:.625rem var(--pad);border-radius:var(--r);background:rgba(52,199,89,.16);color:var(--inc);font-size:.9375rem;font-weight:600}
+.rc-ok{margin:0 0 .75rem;padding:.625rem var(--pad);border-radius:var(--r);background:rgba(52,199,89,.10);color:var(--inc);font-size:.9375rem;font-weight:600}
 .rc-ok:empty{display:none}
 .rc-raw{margin:.5rem 0 0;padding:.75rem;border-radius:var(--r);background:var(--card2);color:var(--text);font:.8125rem/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:16rem;overflow:auto}
 .linesgrp .ln{display:flex;gap:.5rem;padding:.5rem var(--pad);border-top:.5px solid var(--sep);font-size:.9375rem}
@@ -547,7 +552,7 @@ let toastTimer;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2200); }
 
 const ic = (d) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
-const I = { chevL: ic('M15 5l-7 7 7 7'), chevR: ic('M9 5l7 7-7 7'), check: ic('M5 12.5l4.5 4.5L19 7.5'), up: ic('M12 19V5M6 11l6-6 6 6'), down: ic('M12 5v14M6 13l6 6 6-6'), grip: ic('M5 9h14M5 15h14') };
+const I = { chevL: ic('M15 5l-7 7 7 7'), chevR: ic('M9 5l7 7-7 7'), check: ic('M5 12.5l4.5 4.5L19 7.5'), up: ic('M12 19V5M6 11l6-6 6 6'), down: ic('M12 5v14M6 13l6 6 6-6'), grip: ic('M5 9h14M5 15h14'), x: ic('M6 6l12 12M18 6L6 18'), lock: ic('M7.5 11V8a4.5 4.5 0 0 1 9 0v3M5.5 11h13v9h-13z') };
 const ICONS = {
   input: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
   list: '<svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".8"/><circle cx="4" cy="12" r=".8"/><circle cx="4" cy="18" r=".8"/></svg>',
@@ -1091,7 +1096,7 @@ function rcOpen(kind) {
   rcShow(kind === 'paste' ? 'paste' : 'guide');
 }
 const rcSheet = () => rc.el && rc.el.querySelector('.sheet');
-const rcTop = (title, left = '닫기') => `<div class="top"><button data-rc="close">${left}</button><b>${title}</b><span></span></div>`;
+const rcTop = (title, left = '취소', right = '') => `<div class="top"><button data-rc="close">${left}</button><b>${title}</b>${right || '<span></span>'}</div>`;
 const rcPickBtns = (more) => `<button class="btn" data-rc="pick">${RC_CAM} ${more ? '한 장 더 찍기' : '촬영하기'}</button>
       <button class="btn sec" data-rc="album">${RC_PIC} ${more ? '앨범에서 더 고르기' : '앨범에서 사진 선택'}</button>`;
 function rcShow(view) {
@@ -1105,12 +1110,12 @@ function rcShow(view) {
         <li><b>화면에 꽉 차게</b><span>영수증 폭이 화면을 채우게 찍어요. 빨간·분홍 펜 표시는 괜찮아요.</span></li>
       </ul>
       <p class="hint">긴 영수증은 위·아래로 나눠 여러 장 찍어도 돼요. 조금씩 겹치게 찍으면 이어 붙여 읽어요.</p>
-      <p class="hint">🔒 사진은 이 기기 안에서만 읽고 어디에도 보내지 않아요. 읽은 뒤에는 바로 지워요.<br>처음 한 번만 약 ${RC_MB}MB를 받아요. 그다음부터는 이 기기에 저장돼서 오프라인에서도 돼요.</p>
+      <p class="hint"><span class="lk">${I.lock}</span>사진은 이 기기 안에서만 읽고 어디에도 보내지 않아요. 읽은 뒤에는 바로 지워요.<br>처음 한 번만 약 ${RC_MB}MB를 받아요. 그다음부터는 이 기기에 저장돼서 오프라인에서도 돼요.</p>
       ${rcPickBtns(false)}
       <button class="btn sec" data-rc="paste">텍스트 붙여넣기</button>`;
   } else if (view === 'shots') {
     sh.innerHTML = rcTop('사진 ' + rc.shots.length + '장') + `
-      <div class="rc-thumbs">${rc.shots.map((s, i) => `<div class="rc-th"><img alt="사진 ${i + 1}" src="${s.url}"><button data-rc="rm" data-i="${i}" aria-label="사진 ${i + 1} 지우기">✕</button><span>${i + 1}</span></div>`).join('')}</div>
+      <div class="rc-thumbs">${rc.shots.map((s, i) => `<div class="rc-th"><img alt="사진 ${i + 1}" src="${s.url}"><button data-rc="rm" data-i="${i}" aria-label="사진 ${i + 1} 지우기">${I.x}</button><span>${i + 1}</span></div>`).join('')}</div>
       <p class="hint">긴 영수증이면 이어지는 부분을 한 장 더 넣어 주세요. (조금 겹치게)</p>
       <button class="btn" data-rc="run">글자 읽기 시작</button>
       ${rcPickBtns(true)}`;
@@ -1231,7 +1236,7 @@ function rcDrawConfirm() {
   const m = rc.model, sh = rcSheet(); if (!m || !sh) return;
   const cats = liveCats('expense'), pays = livePays();
   const st = m.stats && m.stats.length ? m.stats.reduce((a, s) => ({ det: a.det + s.det, rec: a.rec + s.rec, boxes: a.boxes + s.boxes }), { det: 0, rec: 0, boxes: 0 }) : null;
-  sh.innerHTML = rcTop('영수증 확인') + `
+  sh.innerHTML = rcTop('영수증 확인', '취소', '<button data-rc="save" class="done">완료</button>') + `
     <p id="rcOk" class="rc-ok" role="status"></p>
     <p id="rcBanner" class="rc-banner" role="status"></p>
     <div class="group">
@@ -1248,14 +1253,14 @@ function rcDrawConfirm() {
     ${pays.length ? `<p class="gh">결제 방식</p><div class="group pad"><div class="chips">${pays.map((p) => `<button class="chip" data-rc="pay" data-id="${esc(p.id)}" aria-pressed="${p.id === m.pay}">${esc(p.name)}</button>`).join('')}</div></div>` : ''}
     ${m.raw ? `<button class="btn sec" data-rc="raw" aria-expanded="${m.showRaw}">${m.showRaw ? '원문 숨기기' : '원문 보기'}</button>
     ${m.showRaw ? `<pre class="rc-raw" id="rcRaw">${esc(m.raw.join('\n'))}</pre><p class="hint">원문은 저장되지 않아요. 창을 닫으면 지워져요.${st ? ` · 위치 찾기 ${(st.det / 1000).toFixed(1)}초, 글자 읽기 ${(st.rec / 1000).toFixed(1)}초 (${st.boxes}칸)` : ''}</p>` : ''}` : ''}
-    <button class="btn" data-rc="save">확인 — 내역으로 저장</button>`;
+    <p class="hint">오른쪽 위 "완료"를 누르면 내역으로 저장돼요.</p>`;
   rcRefresh();
 }
 function rcRowHtml(r, i) {
   const m = rc.model;
   const r3 = (m && m.tax) || r.disc ? `<div class="rc-r3">${m && m.tax ? `<button class="rc-tax" data-rc="tax" data-i="${i}" aria-pressed="${!!r.taxed}" title="눌러서 과세·면세 바꾸기">${r.taxed ? '과세' : '면세'}</button>` : ''}${r.disc ? `<span>할인 −${esc(rcMoney(r.disc))} 반영</span>` : ''}</div>` : '';
   return `<div class="rc-row${rcRowWarn(r) ? ' warn' : ''}${rcRowQ(r) ? ' q' : ''}" data-i="${i}">
-    <div class="rc-r1"><input class="rc-name" data-f="name" type="text" maxlength="40" autocomplete="off" enterkeyhint="done" value="${esc(r.name)}" aria-label="품목명" placeholder="품목명"><button class="rc-x" data-rc="del" data-i="${i}" aria-label="품목 지우기">✕</button></div>
+    <div class="rc-r1"><input class="rc-name" data-f="name" type="text" maxlength="40" autocomplete="off" enterkeyhint="done" value="${esc(r.name)}" aria-label="품목명" placeholder="품목명"><button class="rc-x" data-rc="del" data-i="${i}" aria-label="품목 지우기">${I.x}</button></div>
     <div class="rc-r2"><label>수량<input data-f="qty" type="text" inputmode="numeric" value="${esc(String(r.qty))}"></label><label>단가<input data-f="unit" type="text" inputmode="numeric" value="${esc(r.unit ? rcMoney(r.unit) : '')}"></label><label>금액<input data-f="amt" type="text" inputmode="numeric" value="${esc(rcMoney(r.amt))}"></label></div>
     ${r3}
     ${rcCatHtml(r, i)}
@@ -1273,7 +1278,7 @@ function rcRefresh() { // 입력 중에는 칸을 다시 그리지 않고 표시
   if (clsOn()) { const q = m.rows.filter((r) => !r.catUser && r.cat && r.catLvl === 'ask').length, u = m.rows.filter((r) => !r.cat).length; if (q) msgs.push(`주황색 "?" ${q}개는 카테고리가 확실하지 않아요. 눌러서 확인해 주세요.`); if (u) msgs.push(`분류 안 된 품목 ${u}개는 눌러서 골라 주세요. (안 골라도 저장돼요)`); }
   if (!m.rows.length) msgs.push('품목을 찾지 못했어요. 합계만 저장하거나 + 품목 추가로 직접 넣을 수 있어요.');
   if (ban) { ban.innerHTML = msgs.join('<br>'); ban.style.display = msgs.length ? '' : 'none'; }
-  if (okEl) { okEl.textContent = ck.ok ? `✓ 검산 일치 — ${ck.detail}` : ''; okEl.style.display = ck.ok ? '' : 'none'; }
+  if (okEl) { okEl.innerHTML = ck.ok ? `${I.check}<span>검산 일치 — ${esc(ck.detail)}</span>` : ''; okEl.style.display = ck.ok ? '' : 'none'; }
   if (sm) sm.textContent = m.rows.length ? `품목 합계 ${won(sum)}` : '';
 }
 function rcInput(e) {
