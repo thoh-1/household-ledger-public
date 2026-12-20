@@ -1,6 +1,6 @@
 // 앱 파일만 네트워크 우선으로 캐시합니다. 다른 출처(api.github.com 등)는 건드리지 않습니다.
-const CACHE = 'ledger-v2';
-const OCR_CACHE = 'ledger-ocr-v1'; // 영수증 인식 엔진·언어 데이터 (같은 주소의 /ocr). 한 번 받으면 오프라인에서도 씁니다.
+const CACHE = 'ledger-v3';
+const OCR_CACHE = 'ledger-ocr-v2'; // 영수증 인식 엔진·모델 (같은 주소의 /ocr). 처음 쓸 때 한 번 받고, 이후에는 오프라인에서도 씁니다.
 const FILES = ['./', './index.html', './manifest.json', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {

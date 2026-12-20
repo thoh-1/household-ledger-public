@@ -1,51 +1,55 @@
-# /ocr — 영수증 인식 엔진 (기기 안에서만 동작)
+# /ocr — 영수증 글자 인식 (기기 안에서만)
 
-영수증 사진은 서버나 외부 API로 보내지 않습니다. 인식에 쓰는 파일은 전부 이 폴더에 있고, 앱과 같은 주소에서 불러옵니다.
-CDN은 쓰지 않습니다. (앱의 Content-Security-Policy도 `api.github.com` 외의 외부 연결을 막습니다.)
+PaddleOCR **PP-OCRv5** 모델을 **onnxruntime-web**(wasm, 스레드 1개)로 브라우저의 Web Worker 안에서 돌립니다.
+사진은 기기 밖으로 나가지 않으며, 모든 파일은 이 폴더(같은 주소)에서만 받습니다. CDN은 쓰지 않습니다.
 
-## 파일 목록
+- 처음 쓸 때 한 번만 받습니다(약 33MB). 서비스워커가 `ledger-ocr-v2` 캐시에 넣어 두고, 이후에는 오프라인에서도 씁니다.
+- WebGPU는 쓰지 않습니다. GitHub Pages는 COOP/COEP 헤더를 켤 수 없어서, 멀티스레드 없이 SIMD wasm 하나로 돌립니다.
+- 빌드 도구는 없습니다. `index.html`이 `ocr/ocr-worker.js`를 Worker로 띄우고, 워커는 `importScripts`로 `ort.wasm.min.js`를 읽습니다.
 
-| 파일 | 크기 | 출처 |
-|---|---|---|
-| `tesseract.min.js` | 63 KB | npm `tesseract.js@7.0.0` → `dist/tesseract.min.js` |
-| `worker.min.js` | 111 KB | npm `tesseract.js@7.0.0` → `dist/worker.min.js` |
-| `core/tesseract-core-simd-lstm.wasm.js` | 3.9 MB | npm `tesseract.js-core@7.0.0` (SIMD 지원 기기용) |
-| `core/tesseract-core-lstm.wasm.js` | 3.9 MB | npm `tesseract.js-core@7.0.0` (SIMD 미지원 기기용) |
-| `lang/kor.traineddata` | 12.5 MB | `tesseract-ocr/tessdata_best` (한국어) |
-| `lang/eng.traineddata` | 15.4 MB | `tesseract-ocr/tessdata_best` (영어·숫자) |
-| `LICENSE*`, `*/LICENSE*` | | 각 프로젝트 라이선스 (Apache-2.0) |
+| 파일 | 크기(바이트) | 내용 | 출처 |
+|---|---:|---|---|
+| `ocr-worker.js` | 12,418 | 인식 워커 (검출 후처리·글자 펴기·CTC 디코딩). 이 앱용으로 직접 작성 | 이 저장소 |
+| `ort.wasm.min.js` | 53,796 | onnxruntime-web 1.31.1, wasm 전용 번들 | npm `onnxruntime-web@1.31.1` `dist/ort.wasm.min.js` (MIT) |
+| `ort-wasm-simd-threaded.mjs` | 24,738 | onnxruntime wasm 로더 | npm `onnxruntime-web@1.31.1` `dist/` (MIT) |
+| `ort-wasm-simd-threaded.wasm` | 14,848,852 | onnxruntime wasm 본체 (스레드 1개로 사용) | npm `onnxruntime-web@1.31.1` `dist/` (MIT) |
+| `PP-OCRv5_mobile_det.onnx` | 4,826,518 | 글자 영역 검출 **PP-OCRv5_mobile_det** | npm `@sanduc/ocr-models@1.5.7` `assets/PP-OCRv5_mobile_det_infer.onnx` (PaddleOCR 공식 모델의 ONNX 변환, Apache-2.0) |
+| `korean_PP-OCRv5_mobile_rec.onnx` | 13,488,748 | 한국어 글자 인식 **korean_PP-OCRv5_mobile_rec** (한글·영문·숫자) | npm `@deepailab/ocr-recognizer-ko@3.10.0` — RapidOCR v3.10.0 `onnx/PP-OCRv5/rec/korean_PP-OCRv5_rec_mobile.onnx` 원본 그대로 (Apache-2.0) |
+| `korean_dict.txt` | 47,451 | 인식 모델의 글자 사전 11,945자 (`ppocrv5_korean_dict`) | 위 인식 모델 안의 `character` 메타데이터와 같은 내용. npm `@rustors/model-ppocrv5-korean@0.3.2` `models/dict.txt`와 동일 |
+| `LICENSE-PaddleOCR.txt` | 11,358 | Apache License 2.0 (PaddleOCR 모델) | 위 npm 패키지 |
+| `README.md` | — | 이 문서 | |
 
-core는 wasm이 안에 들어 있는 `*.wasm.js` 형태라 `.wasm` 파일이 따로 필요 없습니다.
-앱은 기기가 SIMD를 지원하는지 보고 두 core 중 하나만 불러옵니다. (core 7.0.0의 `relaxedsimd` 빌드는 일부 환경에서 `DotProductSSE` 함수가 없어 멈추므로 쓰지 않습니다.)
+합계 약 33.3MB. 가장 큰 파일도 15MB 미만이라 GitHub 웹 업로드 한도(25MB) 안입니다.
 
-## 받는 방법 (저장소 루트에서)
-
-```bash
-mkdir -p ocr/core ocr/lang
-D=$(mktemp -d)
-(cd "$D" && npm pack tesseract.js@7.0.0 tesseract.js-core@7.0.0 && mkdir a b \
-  && tar xzf tesseract.js-7.0.0.tgz -C a && tar xzf tesseract.js-core-7.0.0.tgz -C b)
-cp $D/a/package/dist/{tesseract.min.js,worker.min.js,tesseract.min.js.LICENSE.txt} ocr/
-cp $D/a/package/LICENSE.md ocr/LICENSE-tesseract.js.md
-cp $D/b/package/{tesseract-core-lstm.wasm.js,tesseract-core-simd-lstm.wasm.js,LICENSE} ocr/core/
-for l in kor eng; do
-  curl -L -o ocr/lang/$l.traineddata https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/$l.traineddata
-done
-curl -L -o ocr/lang/LICENSE-tessdata_best.txt https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/LICENSE
-```
-
-받은 파일 검증용 SHA-256:
+## SHA-256
 
 ```
-8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba  lang/eng.traineddata
-f888d4038348a0c3d25151e7f452bda0d74ca275b18cab146798bcbb94084fff  lang/kor.traineddata
-000c27d9cd0def655f77b36c72a389c0ab13793aa31cb4d7aab56d09c0afbc7e  tesseract.min.js
-576b7df7e3393e137e51849357c9adb53fe7ac1bb69bfa06cf3d61520f182c6d  worker.min.js
-eef5f8b2f8e20e150680b20adaec4a60babafee3adbe8a94583c81fee46e8680  core/tesseract-core-lstm.wasm.js
-c58b46a4c796c0b8afccf77591d5b875b6896b45d402bbce8caa6f5362447b38  core/tesseract-core-simd-lstm.wasm.js
+1eb7b4f7ab657ebd1c66d5f79bca7497f29768a2e3c15e52daecbba1a8e4a039  PP-OCRv5_mobile_det.onnx
+cd6e2ea50f6943ca7271eb8c56a877a5a90720b7047fe9c41a2e541a25773c9b  korean_PP-OCRv5_mobile_rec.onnx
+a88071c68c01707489baa79ebe0405b7beb5cca229f4fc94cc3ef992328802d7  korean_dict.txt
+b8a78c408c40da65fdc8ba0846f7b2948e92a4c6d6b23cc8e4165e428ad95443  ort.wasm.min.js
+30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3  ort-wasm-simd-threaded.mjs
+4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d  ort-wasm-simd-threaded.wasm
 ```
 
-## 오프라인 캐시
+검출 모델은 다른 경로로 배포된 같은 모델(npm `pdfmarkdown-ppocrv5-models@1.0.0`의 `PP-OCRv5_mobile_det_infer.ort`)과 같은 입력에서 출력 차이가 2×10⁻⁵ 이하임을 확인했습니다.
 
-`sw.js`가 `/ocr/` 아래 파일을 **캐시 우선**으로 `ledger-ocr-v1` 캐시에 저장합니다. 처음 영수증 촬영 안내 화면을 열 때 미리 받아 두므로 이후에는 오프라인에서도 인식됩니다.
-이 폴더의 파일을 바꾸면 `sw.js`의 `OCR_CACHE` 이름(예: `ledger-ocr-v2`)을 올려야 기기에 새 파일이 반영됩니다.
+## 다시 받는 방법
+
+```sh
+npm pack onnxruntime-web@1.31.1 @sanduc/ocr-models@1.5.7 @deepailab/ocr-recognizer-ko@3.10.0 @rustors/model-ppocrv5-korean@0.3.2
+# onnxruntime-web: package/dist/ort.wasm.min.js, ort-wasm-simd-threaded.mjs, ort-wasm-simd-threaded.wasm
+# @sanduc/ocr-models: package/assets/PP-OCRv5_mobile_det_infer.onnx → PP-OCRv5_mobile_det.onnx
+# @deepailab/ocr-recognizer-ko: package/korean_PP-OCRv5_rec_mobile.onnx → korean_PP-OCRv5_mobile_rec.onnx
+# @rustors/model-ppocrv5-korean: package/models/dict.txt → korean_dict.txt
+```
+
+원본 배포처: PaddleOCR (https://github.com/PaddlePaddle/PaddleOCR), RapidOCR (https://github.com/RapidAI/RapidOCR),
+ONNX Runtime (https://github.com/microsoft/onnxruntime).
+
+## 처리 순서 (ocr-worker.js)
+
+1. 앱이 사진을 빨간 채널 흑백으로 바꿔 보냄 (분홍·빨간 펜 자국 제거, 긴 변 1600~3200px — 작은 글씨는 줄이지 않음)
+2. 검출: 긴 변 1600px(32의 배수)로 줄여 PP-OCRv5_mobile_det 실행 → 확률 0.3 이상 덩어리 → 가장 작은 회전 사각형 → 1.5배 넓히기 (점수 0.6 미만 버림)
+3. 인식: 상자를 원본 해상도에서 높이 48px로 펴서 6개씩 korean_PP-OCRv5_mobile_rec 실행 → CTC 디코딩
+4. 글자·상자·신뢰도만 돌려주고 픽셀은 버림. 줄 묶기(y로 묶고 x로 정렬)와 품목 해석은 `index.html`에서 합니다.
