@@ -122,7 +122,7 @@ input.switch:checked::after{transform:translateX(1.25rem)}
 .emobtn{flex:none;width:var(--tap);height:var(--tap);display:inline-flex;align-items:center;justify-content:center;background:none;border:0;color:var(--accent);font-size:1.25rem;cursor:pointer}
 .emobtn svg{width:1.375rem;height:1.375rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .emogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(2.75rem,1fr));gap:.25rem}
-.emocell{min-height:var(--tap);border:0;border-radius:10px;background:none;font-size:1.5rem;cursor:pointer}
+.emocell{display:flex;align-items:center;justify-content:center;padding:0;text-align:center;line-height:1;min-height:var(--tap);border:0;border-radius:10px;background:none;font-size:1.5rem;cursor:pointer}
 .emocell[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 22%,transparent);outline:2px solid var(--accent)}
 .chip.ic svg.gl{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .chip.ic .mono{display:inline-flex;align-items:center;justify-content:center;border:1.5px solid currentColor;border-radius:50%;font-size:.6875rem;font-weight:600;line-height:1}
@@ -1751,7 +1751,7 @@ let newCatType = 'expense', newCatColor = '';
 const swatches = (sel) => `<button class="sw auto" data-pick="" aria-pressed="${!sel}" aria-label="자동">자동</button>` + COLORS.map((c) => `<button class="sw" data-pick="${c}" aria-pressed="${c === sel}" aria-label="${c}" style="background:${c}"></button>`).join('');
 const hasGlyph = (o) => !!GLYPH_BY_NAME[o.name] || o.card === true; // 이미 아이콘이 있거나 카드(이름으로 구분)면 이모티콘 대상 아님
 const emoBtn = (o) => hasGlyph(o) ? '' : `<button class="emobtn" data-emoji="${esc(o.id)}" aria-label="${esc(o.name)} 이모티콘 ${o.emoji ? '바꾸기' : '정하기'}">${o.emoji ? `<span>${esc(o.emoji)}</span>` : I.smile}</button>`;
-const EMOJI_SET = ['🍚','🍜','🍕','🍔','🍣','🥗','🍎','🥩','☕','🍰','🍺','🛒','🧺','🧴','🧻','🛍','👕','👟','💄','🎁','🚌','🚇','🚕','⛽','🚲','✈','🏠','💡','💧','📱','🌐','📺','💊','🏥','🦷','🐶','🐱','👶','📚','🎓','✏','🎮','🎬','🎵','⚽','🏋','🧘','🌴','🎫','💰','💳','🏦','📈','🧾','🔧','🧹','❤','⭐','🎉'];
+const EMOJI_SET = ['🍚','🍜','🍕','🍔','🍣','🥗','🍎','🥩','☕','🍰','🍺','🛒','🧺','🧴','🧻','🛍','👕','👟','💄','🎁','🚌','🚇','🚕','⛽','🚲','✈️','🏠','💡','💧','📱','🌐','📺','💊','🏥','🦷','🐶','🐱','👶','📚','🎓','✏️','🎮','🎬','🎵','⚽','🏋','🧘','🌴','🎫','💰','💳','🏦','📈','🧾','🔧','🧹','❤️','⭐','🎉'];
 function openEmoji(id) {
   const isCat = !!catById(id), o = isCat ? catById(id) : data.pays.find((x) => x.id === id); if (!o) return;
   let cur = o.emoji || '';
@@ -1759,7 +1759,7 @@ function openEmoji(id) {
   const draw = () => { scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="이모티콘 정하기"><div class="top"><button data-close>취소</button><b>${esc(o.name)} 이모티콘</b><button data-ok class="done">완료</button></div>
     <div class="group pad emogrid" role="group" aria-label="이모티콘 고르기">${EMOJI_SET.map((e) => `<button class="emocell" data-e="${e}" aria-pressed="${e === cur}" aria-label="${e}">${e}</button>`).join('')}</div>
     <div class="group"><label class="row" for="emoIn"><span class="lab">직접 입력</span><input id="emoIn" type="text" maxlength="8" autocomplete="off" inputmode="text" placeholder="키보드의 이모티콘" value="${esc(cur)}"></label></div>
-    <p class="hint">${cur ? '고른 이모티콘이 이 항목의 아이콘이 돼요.' : '정하지 않으면 이름 첫 글자가 아이콘으로 보여요.'}</p>
+    <p class="hint" style="margin-bottom:.75rem">${cur ? '고른 이모티콘이 이 항목의 아이콘이 돼요.' : '정하지 않으면 이름 첫 글자가 아이콘으로 보여요.'}</p>
     ${cur ? '<div class="group"><button class="row act danger" data-clear>이모티콘 지우기</button></div>' : ''}</div>`; };
   draw(); document.body.appendChild(scrim);
   const close = () => { scrim.remove(); const y = $('#view').scrollTop; render(); $('#view').scrollTop = y; };
