@@ -118,6 +118,12 @@ input.switch:checked::after{transform:translateX(1.25rem)}
 .chip{flex:none;min-height:var(--tap);padding:0 1rem;border-radius:999px;background:var(--fill);font-size:.9375rem;display:inline-flex;align-items:center;white-space:nowrap}
 .chip.ic{gap:.375rem;padding:0 .75rem;min-width:var(--tap);justify-content:center}
 .chip.ic .gl{width:1.25rem;height:1.25rem;flex:none}
+.chip.ic .emo{display:inline-flex;align-items:center;justify-content:center;font-size:1.0625rem;line-height:1}
+.emobtn{flex:none;width:var(--tap);height:var(--tap);display:inline-flex;align-items:center;justify-content:center;background:none;border:0;color:var(--accent);font-size:1.25rem;cursor:pointer}
+.emobtn svg{width:1.375rem;height:1.375rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.emogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(2.75rem,1fr));gap:.25rem}
+.emocell{min-height:var(--tap);border:0;border-radius:10px;background:none;font-size:1.5rem;cursor:pointer}
+.emocell[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 22%,transparent);outline:2px solid var(--accent)}
 .chip.ic svg.gl{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .chip.ic .mono{display:inline-flex;align-items:center;justify-content:center;border:1.5px solid currentColor;border-radius:50%;font-size:.6875rem;font-weight:600;line-height:1}
 .chip[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);font-weight:600}
@@ -348,11 +354,13 @@ function ensureLifeCat() { // 자동 분류에 쓰는 '생활용품'이 (지운 
 const DEFAULT_PAY = ['카드', '현금', '계좌이체', '간편결제', '기타'];
 function defaultPays() { return DEFAULT_PAY.map((n, i) => ({ id: 'def-p' + i, name: n, updated: 1, deleted: false })); }
 const newId = () => 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); // 추가한 순서대로 정렬되는 id
+const okEmoji = (v) => typeof v === 'string' && v.length > 0 && v.length <= 16 && /\p{Extended_Pictographic}/u.test(v) && !/[\s\p{L}\p{N}]/u.test(v.replace(/[\u200d\ufe0f\u20e3]/g, '').replace(/\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}/gu, ''));
 function normPay(x) {
   if (!x || typeof x.id !== 'string' || !x.id || typeof x.name !== 'string') return null;
   const o = { id: x.id, name: x.name, updated: Number(x.updated) || 0, deleted: !!x.deleted };
   if (Number.isFinite(x.order)) o.order = x.order; // 선택 필드: 표시 순서
   if (x.card === true) o.card = true;               // 선택 필드: 카드 여부(한도·실적 관리)
+  if (okEmoji(x.emoji)) o.emoji = x.emoji;          // 선택 필드: 아이콘이 없는 결제 방식에 붙이는 이모티콘
   if (Number(x.limit) > 0) o.limit = Math.round(Number(x.limit));   // 월 한도
   if (Number(x.target) > 0) o.target = Math.round(Number(x.target)); // 월 실적 기준
   return o;
@@ -392,6 +400,7 @@ function normCat(x) {
   const o = { id: x.id, name: x.name, type: x.type, updated: Number(x.updated) || 0, deleted: !!x.deleted };
   if (Number.isFinite(x.order)) o.order = x.order; // 선택 필드: 표시 순서
   if (/^#[0-9a-f]{6}$/i.test(x.color || '')) o.color = x.color.toLowerCase(); // 선택 필드: 카테고리 색
+  if (okEmoji(x.emoji)) o.emoji = x.emoji; // 선택 필드: 아이콘이 없는 카테고리에 붙이는 이모티콘
   return o;
 }
 function normData(d) {
@@ -559,7 +568,7 @@ let toastTimer;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2200); }
 
 const ic = (d) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
-const I = { chevL: ic('M15 5l-7 7 7 7'), chevR: ic('M9 5l7 7-7 7'), check: ic('M5 12.5l4.5 4.5L19 7.5'), up: ic('M12 19V5M6 11l6-6 6 6'), down: ic('M12 5v14M6 13l6 6 6-6'), grip: ic('M5 9h14M5 15h14'), x: ic('M6 6l12 12M18 6L6 18'), lock: ic('M7.5 11V8a4.5 4.5 0 0 1 9 0v3M5.5 11h13v9h-13z') };
+const I = { chevL: ic('M15 5l-7 7 7 7'), chevR: ic('M9 5l7 7-7 7'), check: ic('M5 12.5l4.5 4.5L19 7.5'), up: ic('M12 19V5M6 11l6-6 6 6'), down: ic('M12 5v14M6 13l6 6 6-6'), grip: ic('M5 9h14M5 15h14'), x: ic('M6 6l12 12M18 6L6 18'), lock: ic('M7.5 11V8a4.5 4.5 0 0 1 9 0v3M5.5 11h13v9h-13z'), smile: ic('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8.500 14c.8 1.300 2 2 3.500 2s2.700-.7 3.500-2M9 9.500h.01M15 9.500h.01') };
 /* 카테고리·결제 방식 아이콘: 데이터에는 아이콘을 저장하지 않고 이름으로 고른다. 모르는 이름은 첫 글자를 동그라미에 */
 const GLYPH = {
   food: 'M7 3v8M4.5 3v5a2.5 2.5 0 0 0 5 0V3M7 11v10M17 21V3c-2.5 1.5-3.5 4-3.5 7v3H17',
@@ -579,7 +588,8 @@ const GLYPH = {
 };
 const GLYPH_BY_NAME = { '식비': 'food', '카페·간식': 'cafe', '교통': 'bus', '쇼핑': 'bag', '생활용품': 'box', '주거·통신': 'home', '의료': 'med', '여가': 'star', '기타': 'dots', '급여': 'note', '용돈': 'coin', '기타수입': 'dots',
   '카드': 'card', '현금': 'note', '계좌이체': 'bank', '간편결제': 'phone' };
-function glyphSvg(name, forceKey) {
+function glyphSvg(name, forceKey, emoji) {
+  if (emoji && !forceKey && !GLYPH_BY_NAME[name]) return `<span class="gl emo" aria-hidden="true">${esc(emoji)}</span>`;
   const k = forceKey || GLYPH_BY_NAME[name];
   if (k) return `<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="${GLYPH[k]}"/></svg>`;
   return `<span class="gl mono" aria-hidden="true">${esc(Array.from(String(name).trim())[0] || '·')}</span>`;
@@ -593,7 +603,7 @@ function glyphSet(btn, on) { // 다시 그리지 않고 선택 상태만 바꿀 
   else if (!on && t) t.remove();
 }
 const textChip = (name, attrs, pressed) => `<button class="chip" ${attrs} aria-pressed="${pressed}">${esc(name)}</button>`; // 등록한 카드처럼 이름으로 구분해야 하는 것
-const glyphChip = (name, attrs, pressed, forceKey) => `<button class="chip ic" ${attrs} aria-pressed="${pressed}" aria-label="${esc(name)}" title="${esc(name)}">${glyphSvg(name, forceKey)}${pressed ? `<span>${esc(name)}</span>` : ''}</button>`;
+const glyphChip = (name, attrs, pressed, forceKey, emoji) => `<button class="chip ic" ${attrs} aria-pressed="${pressed}" aria-label="${esc(name)}" title="${esc(name)}">${glyphSvg(name, forceKey, emoji)}${pressed ? `<span>${esc(name)}</span>` : ''}</button>`;
 const ICONS = {
   input: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
   list: '<svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".8"/><circle cx="4" cy="12" r=".8"/><circle cx="4" cy="18" r=".8"/></svg>',
@@ -1289,9 +1299,9 @@ function rcDrawConfirm() {
     <div class="group" id="rcRows">${m.rows.map(rcRowHtml).join('')}<button class="row act" data-rc="add">+ 품목 추가</button></div>
     <p id="rcSum" class="hint" style="margin-top:-.75rem"></p>
     <p class="gh">카테고리</p>
-    <div class="group pad"><div class="chips">${cats.map((c) => glyphChip(c.name, `data-rc="cat" data-id="${esc(c.id)}"`, c.id === m.cat)).join('')}</div></div>
+    <div class="group pad"><div class="chips">${cats.map((c) => glyphChip(c.name, `data-rc="cat" data-id="${esc(c.id)}"`, c.id === m.cat, '', c.emoji)).join('')}</div></div>
     <p class="hint" id="rcCatHint" style="margin-top:-.75rem;display:none"></p>
-    ${pays.length ? `<p class="gh">결제 방식</p><div class="group pad"><div class="chips">${pays.map((p) => (p.card ? textChip : glyphChip)(p.name, `data-rc="pay" data-id="${esc(p.id)}"`, p.id === m.pay)).join('')}</div></div>` : ''}
+    ${pays.length ? `<p class="gh">결제 방식</p><div class="group pad"><div class="chips">${pays.map((p) => (p.card ? textChip : glyphChip)(p.name, `data-rc="pay" data-id="${esc(p.id)}"`, p.id === m.pay, '', p.emoji)).join('')}</div></div>` : ''}
     ${m.raw ? `<button class="btn sec" data-rc="raw" aria-expanded="${m.showRaw}">${m.showRaw ? '원문 숨기기' : '원문 보기'}</button>
     ${m.showRaw ? `<pre class="rc-raw" id="rcRaw">${esc(m.raw.join('\n'))}</pre><p class="hint">원문은 저장되지 않아요. 창을 닫으면 지워져요.${st ? ` · 위치 찾기 ${(st.det / 1000).toFixed(1)}초, 글자 읽기 ${(st.rec / 1000).toFixed(1)}초 (${st.boxes}칸)` : ''}</p>` : ''}` : ''}
     <p class="hint">오른쪽 위 "완료"를 누르면 내역으로 저장돼요.</p>`;
@@ -1431,7 +1441,7 @@ function mountForm(el, item, { onSave, onDelete }) {
     const all = payList(), cards = all.filter((x) => x.card), grouped = cards.length > 0;
     // 카드가 등록되어 있으면 '카드' 칩 하나로 묶고, 누르면 그중에서 고른다 (기본 '카드' 항목은 이 칩으로 대체)
     const others = all.filter((x) => !x.card && !(grouped && x.id === 'def-p0' && x.id !== f.pay));
-    const chip = (x) => (x.card ? textChip : glyphChip)(x.name, `data-pay="${esc(x.id)}"`, x.id === f.pay);
+    const chip = (x) => (x.card ? textChip : glyphChip)(x.name, `data-pay="${esc(x.id)}"`, x.id === f.pay, '', x.emoji);
     const keep = [...el.querySelectorAll('.chips.scroll')].map((x) => x.scrollLeft);
     const payRows = f.type === 'income' ? '' :
       `<div class="row chiprow"><span class="lab">결제 방식</span><div class="chips scroll" role="group" aria-label="결제 방식">` +
@@ -1450,7 +1460,7 @@ function mountForm(el, item, { onSave, onDelete }) {
         <button class="inc" data-type="income" aria-pressed="${f.type === 'income'}">수입</button>
       </div>
       <p class="gh">카테고리</p>
-      <div class="group pad"><div class="chips">${cats.length ? cats.map((c) => glyphChip(c.name, `data-cat="${esc(c.id)}"`, c.id === f.cat)).join('') : '<span class="hint" style="margin:0">설정에서 카테고리를 추가하세요.</span>'}</div></div>
+      <div class="group pad"><div class="chips">${cats.length ? cats.map((c) => glyphChip(c.name, `data-cat="${esc(c.id)}"`, c.id === f.cat, '', c.emoji)).join('') : '<span class="hint" style="margin:0">설정에서 카테고리를 추가하세요.</span>'}</div></div>
       <div class="group">
         ${isOther(f.cat) ? `<label class="row" for="fCat"><span class="lab">${esc(otherDefault())} 직접 입력</span><input id="fCat" type="text" maxlength="20" autocomplete="off" enterkeyhint="done" value="${esc(f.catText)}"></label>` : ''}
         <label class="row daterow"><span class="lab">날짜</span><span class="val" id="fDateTxt">${esc(dateLong(f.date))}</span><input id="fDate" type="date" value="${esc(f.date)}" aria-label="날짜"></label>
@@ -1687,8 +1697,8 @@ function viewSettings() {
   const g = getGh();
   const grip = `<button class="grip" aria-label="순서 바꾸기" title="끌어서 순서 바꾸기">${I.grip}</button>`;
   const none = '<div class="row"><span class="lab hint" style="margin:0">없음</span></div>';
-  const catList = (type) => { const l = liveCats(type); return !l.length ? none : '<div class="sortlist" data-kind="cat">' + l.map((c) => `<div class="catrow" data-rid="${esc(c.id)}"><div class="rowin">${grip}<button class="colorbtn" data-color="${esc(c.id)}" aria-label="${esc(c.name)} 색 바꾸기"><i style="background:${catColor(c.id)}"></i></button><span class="name">${esc(c.name)}</span></div><button class="rowdel" data-delcat="${esc(c.id)}" aria-label="${esc(c.name)} 삭제">삭제</button></div>`).join('') + '</div>'; };
-  const payRows = livePays().length ? '<div class="sortlist" data-kind="pay">' + livePays().map((p) => `<div class="catrow" data-rid="${esc(p.id)}"><div class="rowin">${grip}<button class="rowname" data-editpay="${esc(p.id)}"><span>${esc(p.name)}</span>${p.card ? `<small>카드${p.limit ? ' · 한도 ' + won(p.limit) : ''}${p.target ? ' · 실적 ' + won(p.target) : ''}</small>` : ''}</button></div><button class="rowdel" data-delpay="${esc(p.id)}" aria-label="${esc(p.name)} 삭제">삭제</button></div>`).join('') + '</div>' : none;
+  const catList = (type) => { const l = liveCats(type); return !l.length ? none : '<div class="sortlist" data-kind="cat">' + l.map((c) => `<div class="catrow" data-rid="${esc(c.id)}"><div class="rowin">${grip}<button class="colorbtn" data-color="${esc(c.id)}" aria-label="${esc(c.name)} 색 바꾸기"><i style="background:${catColor(c.id)}"></i></button>${emoBtn(c)}<span class="name">${esc(c.name)}</span></div><button class="rowdel" data-delcat="${esc(c.id)}" aria-label="${esc(c.name)} 삭제">삭제</button></div>`).join('') + '</div>'; };
+  const payRows = livePays().length ? '<div class="sortlist" data-kind="pay">' + livePays().map((p) => `<div class="catrow" data-rid="${esc(p.id)}"><div class="rowin">${grip}${p.card ? '' : emoBtn(p)}<button class="rowname" data-editpay="${esc(p.id)}"><span>${esc(p.name)}</span>${p.card ? `<small>카드${p.limit ? ' · 한도 ' + won(p.limit) : ''}${p.target ? ' · 실적 ' + won(p.target) : ''}</small>` : ''}</button></div><button class="rowdel" data-delpay="${esc(p.id)}" aria-label="${esc(p.name)} 삭제">삭제</button></div>`).join('') + '</div>' : none;
   return `
     <p class="gh">GitHub 동기화</p>
     <div class="group">
@@ -1739,6 +1749,32 @@ function viewSettings() {
 }
 let newCatType = 'expense', newCatColor = '';
 const swatches = (sel) => `<button class="sw auto" data-pick="" aria-pressed="${!sel}" aria-label="자동">자동</button>` + COLORS.map((c) => `<button class="sw" data-pick="${c}" aria-pressed="${c === sel}" aria-label="${c}" style="background:${c}"></button>`).join('');
+const hasGlyph = (o) => !!GLYPH_BY_NAME[o.name] || o.card === true; // 이미 아이콘이 있거나 카드(이름으로 구분)면 이모티콘 대상 아님
+const emoBtn = (o) => hasGlyph(o) ? '' : `<button class="emobtn" data-emoji="${esc(o.id)}" aria-label="${esc(o.name)} 이모티콘 ${o.emoji ? '바꾸기' : '정하기'}">${o.emoji ? `<span>${esc(o.emoji)}</span>` : I.smile}</button>`;
+const EMOJI_SET = ['🍚','🍜','🍕','🍔','🍣','🥗','🍎','🥩','☕','🍰','🍺','🛒','🧺','🧴','🧻','🛍','👕','👟','💄','🎁','🚌','🚇','🚕','⛽','🚲','✈','🏠','💡','💧','📱','🌐','📺','💊','🏥','🦷','🐶','🐱','👶','📚','🎓','✏','🎮','🎬','🎵','⚽','🏋','🧘','🌴','🎫','💰','💳','🏦','📈','🧾','🔧','🧹','❤','⭐','🎉'];
+function openEmoji(id) {
+  const isCat = !!catById(id), o = isCat ? catById(id) : data.pays.find((x) => x.id === id); if (!o) return;
+  let cur = o.emoji || '';
+  const scrim = document.createElement('div'); scrim.className = 'scrim';
+  const draw = () => { scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="이모티콘 정하기"><div class="top"><button data-close>취소</button><b>${esc(o.name)} 이모티콘</b><button data-ok class="done">완료</button></div>
+    <div class="group pad emogrid" role="group" aria-label="이모티콘 고르기">${EMOJI_SET.map((e) => `<button class="emocell" data-e="${e}" aria-pressed="${e === cur}" aria-label="${e}">${e}</button>`).join('')}</div>
+    <div class="group"><label class="row" for="emoIn"><span class="lab">직접 입력</span><input id="emoIn" type="text" maxlength="8" autocomplete="off" inputmode="text" placeholder="키보드의 이모티콘" value="${esc(cur)}"></label></div>
+    <p class="hint">${cur ? '고른 이모티콘이 이 항목의 아이콘이 돼요.' : '정하지 않으면 이름 첫 글자가 아이콘으로 보여요.'}</p>
+    ${cur ? '<div class="group"><button class="row act danger" data-clear>이모티콘 지우기</button></div>' : ''}</div>`; };
+  draw(); document.body.appendChild(scrim);
+  const close = () => { scrim.remove(); const y = $('#view').scrollTop; render(); $('#view').scrollTop = y; };
+  scrim.addEventListener('input', (e) => { if (e.target.id === 'emoIn') { cur = e.target.value.trim(); scrim.querySelectorAll('.emocell').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.e === cur))); } });
+  scrim.addEventListener('click', (e) => {
+    if (e.target === scrim || e.target.closest('[data-close]')) return scrim.remove();
+    const c = e.target.closest('.emocell'); if (c) { cur = c.dataset.e; const inp = $('#emoIn', scrim); inp.value = cur; scrim.querySelectorAll('.emocell').forEach((b) => b.setAttribute('aria-pressed', String(b === c))); return; }
+    if (e.target.closest('[data-clear]')) { if (!confirm('이모티콘을 지울까요?')) return; delete o.emoji; o.updated = Date.now(); changed(); return close(); }
+    if (e.target.closest('[data-ok]')) {
+      if (cur && !okEmoji(cur)) return toast('이모티콘 하나만 넣어 주세요');
+      if (cur) o.emoji = cur; else delete o.emoji;
+      o.updated = Date.now(); changed(); close();
+    }
+  });
+}
 function openColor(id) {
   const c = catById(id); if (!c) return;
   const scrim = document.createElement('div');
@@ -1896,7 +1932,7 @@ document.addEventListener('pointerdown', (e) => {
 
 /* ===================== 이벤트 ===================== */
 document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-tab],[data-act],[data-edit],[data-sumtype],[data-delcat],[data-delitem],[data-color],[data-pick],[data-delpay],[data-editpay],[data-payfilter],[data-catfilter],[data-paid],[data-golist],[data-newtype],[data-ym],[data-wk],[data-period]');
+  const el = e.target.closest('[data-tab],[data-act],[data-edit],[data-sumtype],[data-delcat],[data-delitem],[data-color],[data-emoji],[data-pick],[data-delpay],[data-editpay],[data-payfilter],[data-catfilter],[data-paid],[data-golist],[data-newtype],[data-ym],[data-wk],[data-period]');
   if (!el) return;
   const d = el.dataset;
   if (d.tab) { state.tab = d.tab; render(); $('#view').scrollTop = 0; }
@@ -1915,6 +1951,7 @@ document.addEventListener('click', (e) => {
     render();
   }
   else if (d.color) openColor(d.color);
+  else if (d.emoji) openEmoji(d.emoji);
   else if (d.pick !== undefined) { if (el.closest('#newPal')) { newCatColor = d.pick; $('#newPal').innerHTML = swatches(newCatColor); } }
   else if (d.delitem) {
     const it = data.items.find((x) => x.id === d.delitem);
