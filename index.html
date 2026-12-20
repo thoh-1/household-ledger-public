@@ -116,6 +116,10 @@ input.switch:checked::after{transform:translateX(1.25rem)}
 .chips.scroll,.chips.filter{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .chips.scroll::-webkit-scrollbar,.chips.filter::-webkit-scrollbar{display:none}
 .chip{flex:none;min-height:var(--tap);padding:0 1rem;border-radius:999px;background:var(--fill);font-size:.9375rem;display:inline-flex;align-items:center;white-space:nowrap}
+.chip.ic{gap:.375rem;padding:0 .75rem;min-width:var(--tap);justify-content:center}
+.chip.ic .gl{width:1.25rem;height:1.25rem;flex:none}
+.chip.ic svg.gl{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.chip.ic .mono{display:inline-flex;align-items:center;justify-content:center;border:1.5px solid currentColor;border-radius:50%;font-size:.6875rem;font-weight:600;line-height:1}
 .chip[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);font-weight:600}
 .chip.incchip:not([aria-pressed="true"]){color:var(--inc)}
 .flabel{font-size:.75rem;color:var(--sub);margin:.5rem 0 .125rem}
@@ -218,8 +222,8 @@ input.switch:checked::after{transform:translateX(1.25rem)}
 
 /* ── 영수증 촬영 ── */
 .rcbar{margin-bottom:1.25rem}
-.rcbar{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
-.rcbar button{display:flex;align-items:center;justify-content:center;gap:.5rem;min-height:3rem;padding:.5rem;white-space:nowrap;background:var(--card);color:var(--accent);border:0;border-radius:12px;font:inherit;font-size:.9375rem;font-weight:600;cursor:pointer}
+.rcbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+.rcbar button{display:flex;align-items:center;justify-content:center;gap:.5rem;min-height:3rem;padding:.5rem;text-align:center;line-height:1.2;background:var(--card);color:var(--accent);border:0;border-radius:12px;font:inherit;font-size:.9375rem;font-weight:600;cursor:pointer}
 .rcbar button:active{opacity:.6}
 .rcbar button svg{width:1.25rem;height:1.25rem}
 .rcbar svg,.btn svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -556,6 +560,38 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 
 const ic = (d) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const I = { chevL: ic('M15 5l-7 7 7 7'), chevR: ic('M9 5l7 7-7 7'), check: ic('M5 12.5l4.5 4.5L19 7.5'), up: ic('M12 19V5M6 11l6-6 6 6'), down: ic('M12 5v14M6 13l6 6 6-6'), grip: ic('M5 9h14M5 15h14'), x: ic('M6 6l12 12M18 6L6 18'), lock: ic('M7.5 11V8a4.5 4.5 0 0 1 9 0v3M5.5 11h13v9h-13z') };
+/* 카테고리·결제 방식 아이콘: 데이터에는 아이콘을 저장하지 않고 이름으로 고른다. 모르는 이름은 첫 글자를 동그라미에 */
+const GLYPH = {
+  food: 'M7 3v8M4.5 3v5a2.5 2.5 0 0 0 5 0V3M7 11v10M17 21V3c-2.5 1.5-3.5 4-3.5 7v3H17',
+  cafe: 'M5 8h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 9h1.5a2.5 2.5 0 0 1 0 5H16M8 3v2M12 3v2',
+  bus: 'M6 4h12a1 1 0 0 1 1 1v11H5V5a1 1 0 0 1 1-1zM5 11h14M8 16v3M16 16v3M8.5 14h.01M15.5 14h.01',
+  bag: 'M5 8h14l-1 12H6zM9 8V7a3 3 0 0 1 6 0v1',
+  box: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8',
+  home: 'M4 11l8-7 8 7M6 10v10h12V10M10 20v-5h4v5',
+  med: 'M9 4h6v5h5v6h-5v5H9v-5H4V9h5z',
+  star: 'M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z',
+  dots: 'M6 12h.01M12 12h.01M18 12h.01',
+  note: 'M3 7h18v10H3zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6.5 12h.01M17.5 12h.01',
+  coin: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v10M9.5 9.5C9.5 8.5 10.5 8 12 8s2.5.7 2.5 1.7S13.500 11.200 12 11.500s-2.500.8-2.500 1.800S10.500 15 12 15s2.500-.5 2.500-1.500',
+  card: 'M3 6h18v12H3zM3 10h18M6 15h4',
+  bank: 'M3 9l9-5 9 5M5 9v9M9.500 9v9M14.500 9v9M19 9v9M3 20h18',
+  phone: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2',
+};
+const GLYPH_BY_NAME = { '식비': 'food', '카페·간식': 'cafe', '교통': 'bus', '쇼핑': 'bag', '생활용품': 'box', '주거·통신': 'home', '의료': 'med', '여가': 'star', '기타': 'dots', '급여': 'note', '용돈': 'coin', '기타수입': 'dots',
+  '카드': 'card', '현금': 'note', '계좌이체': 'bank', '간편결제': 'phone' };
+function glyphSvg(name, forceKey) {
+  const k = forceKey || GLYPH_BY_NAME[name];
+  if (k) return `<svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="${GLYPH[k]}"/></svg>`;
+  return `<span class="gl mono" aria-hidden="true">${esc(Array.from(String(name).trim())[0] || '·')}</span>`;
+}
+/* 아이콘 칩: 선택된 것만 글자를 같이 보여 준다. 이름은 aria-label/title로 항상 제공 */
+function glyphSet(btn, on) { // 다시 그리지 않고 선택 상태만 바꿀 때: 글자도 함께 켜고 끈다
+  btn.setAttribute('aria-pressed', String(on));
+  const t = btn.querySelector(':scope > span:not(.gl)');
+  if (on && !t) { const sp = document.createElement('span'); sp.textContent = btn.getAttribute('aria-label'); btn.appendChild(sp); }
+  else if (!on && t) t.remove();
+}
+const glyphChip = (name, attrs, pressed, forceKey) => `<button class="chip ic" ${attrs} aria-pressed="${pressed}" aria-label="${esc(name)}" title="${esc(name)}">${glyphSvg(name, forceKey)}${pressed ? `<span>${esc(name)}</span>` : ''}</button>`;
 const ICONS = {
   input: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
   list: '<svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".8"/><circle cx="4" cy="12" r=".8"/><circle cx="4" cy="18" r=".8"/></svg>',
@@ -1184,7 +1220,7 @@ function rcDominant(m) { // 품목 중 금액 합이 가장 큰 카테고리
 function rcSyncOverall() { // 내가 직접 고르기 전에는 품목 분류를 따라 내역 카테고리를 자동으로
   const m = rc.model, el = rc.el; if (!m || !el) return;
   if (!m.catUser) { const d = rcDominant(m); if (d) m.cat = d; }
-  el.querySelectorAll('[data-rc=cat]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.id === m.cat)));
+  el.querySelectorAll('[data-rc=cat]').forEach((x) => glyphSet(x, x.dataset.id === m.cat));
   const h = $('#rcCatHint', el); if (h) { const on = !m.catUser && m.rows.some((r) => r.cat); h.textContent = on ? `품목 중 금액이 가장 큰 ${catName(m.cat)}${clsRo(catName(m.cat)) === '로' ? '로' : '으로'} 정했어요. 직접 고르면 그대로 따라요.` : ''; h.style.display = on ? '' : 'none'; }
 }
 function rcCatHtml(r, i) {
@@ -1251,9 +1287,9 @@ function rcDrawConfirm() {
     <div class="group" id="rcRows">${m.rows.map(rcRowHtml).join('')}<button class="row act" data-rc="add">+ 품목 추가</button></div>
     <p id="rcSum" class="hint" style="margin-top:-.75rem"></p>
     <p class="gh">카테고리</p>
-    <div class="group pad"><div class="chips">${cats.map((c) => `<button class="chip" data-rc="cat" data-id="${esc(c.id)}" aria-pressed="${c.id === m.cat}">${esc(c.name)}</button>`).join('')}</div></div>
+    <div class="group pad"><div class="chips">${cats.map((c) => glyphChip(c.name, `data-rc="cat" data-id="${esc(c.id)}"`, c.id === m.cat)).join('')}</div></div>
     <p class="hint" id="rcCatHint" style="margin-top:-.75rem;display:none"></p>
-    ${pays.length ? `<p class="gh">결제 방식</p><div class="group pad"><div class="chips">${pays.map((p) => `<button class="chip" data-rc="pay" data-id="${esc(p.id)}" aria-pressed="${p.id === m.pay}">${esc(p.name)}</button>`).join('')}</div></div>` : ''}
+    ${pays.length ? `<p class="gh">결제 방식</p><div class="group pad"><div class="chips">${pays.map((p) => glyphChip(p.name, `data-rc="pay" data-id="${esc(p.id)}"`, p.id === m.pay, p.card ? 'card' : '')).join('')}</div></div>` : ''}
     ${m.raw ? `<button class="btn sec" data-rc="raw" aria-expanded="${m.showRaw}">${m.showRaw ? '원문 숨기기' : '원문 보기'}</button>
     ${m.showRaw ? `<pre class="rc-raw" id="rcRaw">${esc(m.raw.join('\n'))}</pre><p class="hint">원문은 저장되지 않아요. 창을 닫으면 지워져요.${st ? ` · 위치 찾기 ${(st.det / 1000).toFixed(1)}초, 글자 읽기 ${(st.rec / 1000).toFixed(1)}초 (${st.boxes}칸)` : ''}</p>` : ''}` : ''}
     <p class="hint">오른쪽 위 "완료"를 누르면 내역으로 저장돼요.</p>`;
@@ -1330,8 +1366,8 @@ function rcClick(e) {
   else if (a === 'fit') { m.total = rcSumRows(); const t = $('#rcTotal', rc.el); if (t) t.value = rcMoney(m.total); rcRefresh(); }
   else if (a === 'icat') { const r = m.rows[Number(b.dataset.i)]; if (r) { r.pick = !r.pick; r.showWhy = false; rcPatchCat(Number(b.dataset.i)); } }
   else if (a === 'iset') rcSetCat(Number(b.dataset.i), b.dataset.id);
-  else if (a === 'cat') { m.cat = b.dataset.id; m.catUser = true; rcSyncOverall(); rc.el.querySelectorAll('[data-rc=cat]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }
-  else if (a === 'pay') { m.pay = m.pay === b.dataset.id ? '' : b.dataset.id; rc.el.querySelectorAll('[data-rc=pay]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.id === m.pay))); }
+  else if (a === 'cat') { m.cat = b.dataset.id; m.catUser = true; rcSyncOverall(); rc.el.querySelectorAll('[data-rc=cat]').forEach((x) => glyphSet(x, x === b)); }
+  else if (a === 'pay') { m.pay = m.pay === b.dataset.id ? '' : b.dataset.id; rc.el.querySelectorAll('[data-rc=pay]').forEach((x) => glyphSet(x, x.dataset.id === m.pay)); }
   else if (a === 'save') rcSave();
 }
 function rcSave() {
@@ -1379,7 +1415,7 @@ function mountForm(el, item, { onSave, onDelete }) {
     const r = f.sug;
     if (apply && r && r.level === 'auto' && !f.touched && r.cat !== f.cat && !isOther(f.cat) && !isOther(r.cat)) {
       f.cat = r.cat; f.catText = '';
-      el.querySelectorAll('[data-cat]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.cat === f.cat)));
+      el.querySelectorAll('[data-cat]').forEach((x) => glyphSet(x, x.dataset.cat === f.cat));
     }
     const host = $('#fSug', el); if (host) host.innerHTML = sugHtml();
   }
@@ -1393,11 +1429,11 @@ function mountForm(el, item, { onSave, onDelete }) {
     const all = payList(), cards = all.filter((x) => x.card), grouped = cards.length > 0;
     // 카드가 등록되어 있으면 '카드' 칩 하나로 묶고, 누르면 그중에서 고른다 (기본 '카드' 항목은 이 칩으로 대체)
     const others = all.filter((x) => !x.card && !(grouped && x.id === 'def-p0' && x.id !== f.pay));
-    const chip = (x) => `<button class="chip" data-pay="${esc(x.id)}" aria-pressed="${x.id === f.pay}">${esc(x.name)}</button>`;
+    const chip = (x) => glyphChip(x.name, `data-pay="${esc(x.id)}"`, x.id === f.pay, x.card ? 'card' : '');
     const keep = [...el.querySelectorAll('.chips.scroll')].map((x) => x.scrollLeft);
     const payRows = f.type === 'income' ? '' :
       `<div class="row chiprow"><span class="lab">결제 방식</span><div class="chips scroll" role="group" aria-label="결제 방식">` +
-      (grouped ? `<button class="chip" data-paygroup aria-pressed="${isCard}">카드</button>` : '') +
+      (grouped ? glyphChip('카드', 'data-paygroup', isCard, 'card') : '') +
       (others.map(chip).join('') || (grouped ? '' : '<span class="hint" style="margin:0">설정에서 결제 방식을 추가하세요.</span>')) + '</div></div>' +
       (grouped && isCard ? `<div class="row chiprow"><span class="lab">카드 선택</span><div class="chips scroll" role="group" aria-label="카드 선택">${cards.map(chip).join('')}</div></div>` : '') +
       (isCard ? `<label class="row"><span class="lab">카드 실적에서 제외</span><input type="checkbox" class="switch" id="fNoPerf" ${f.noPerf ? 'checked' : ''}></label>` : '');
@@ -1412,7 +1448,7 @@ function mountForm(el, item, { onSave, onDelete }) {
         <button class="inc" data-type="income" aria-pressed="${f.type === 'income'}">수입</button>
       </div>
       <p class="gh">카테고리</p>
-      <div class="group pad"><div class="chips">${cats.length ? cats.map((c) => `<button class="chip" data-cat="${esc(c.id)}" aria-pressed="${c.id === f.cat}">${esc(c.name)}</button>`).join('') : '<span class="hint" style="margin:0">설정에서 카테고리를 추가하세요.</span>'}</div></div>
+      <div class="group pad"><div class="chips">${cats.length ? cats.map((c) => glyphChip(c.name, `data-cat="${esc(c.id)}"`, c.id === f.cat)).join('') : '<span class="hint" style="margin:0">설정에서 카테고리를 추가하세요.</span>'}</div></div>
       <div class="group">
         ${isOther(f.cat) ? `<label class="row" for="fCat"><span class="lab">${esc(otherDefault())} 직접 입력</span><input id="fCat" type="text" maxlength="20" autocomplete="off" enterkeyhint="done" value="${esc(f.catText)}"></label>` : ''}
         <label class="row daterow"><span class="lab">날짜</span><span class="val" id="fDateTxt">${esc(dateLong(f.date))}</span><input id="fDate" type="date" value="${esc(f.date)}" aria-label="날짜"></label>
